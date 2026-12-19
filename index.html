@@ -78,6 +78,7 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
       <div>
         <button id="all" type="button">All</button>
         <button id="none" type="button">None</button>
+        <button id="favs" type="button">Favorites</button>
       </div>
     </div>
     <div class="opts" id="opts"></div>
@@ -206,10 +207,9 @@ const EVENTS = [].concat(
     desc: "Games, competitions, activities and food stalls. Mums and children only. Entry £1 per adult and 50p per child. All proceeds go to the Masjid.", src: "Islam Dewsbury" })
 );
 
-// Settings: masjids shown by default. Change DEFAULT_MASJIDS to e.g. ["bd5"] to start with one masjid.
+// Settings: masjids shown when nothing is starred. Change DEFAULT_MASJIDS to e.g. ["bd5"] to start with one masjid.
 const DEFAULT_MASJIDS = Object.keys(MASJIDS);
-const DEFAULT_KEY = "wy-masjid-default-v1";
-const FAV_KEY = "wy-masjid-fav-v1";
+const FAV_KEY = "wy-masjid-favs-v1";
 
 function readStore(key) {
   try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
@@ -218,15 +218,9 @@ function writeStore(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
 }
 
-function savedDefault() {
-  const v = readStore(DEFAULT_KEY);
-  return Array.isArray(v) ? v.filter(k => MASJIDS[k]) : DEFAULT_MASJIDS;
-}
-
-let favourite = readStore(FAV_KEY);
-if (!MASJIDS[favourite]) favourite = null;
-
-const selected = new Set(savedDefault());
+// Favourites are starred masjids; the page opens showing them (or all masjids if none are starred)
+const favourites = new Set((Array.isArray(readStore(FAV_KEY)) ? readStore(FAV_KEY) : []).filter(k => MASJIDS[k]));
+const selected = new Set(favourites.size ? [...favourites] : DEFAULT_MASJIDS);
 
 function addDays(iso, n) {
   const d = new Date(iso + "T12:00:00Z");
@@ -266,16 +260,14 @@ function buildOpts() {
     const star = document.createElement("button");
     star.type = "button";
     star.className = "star";
-    star.textContent = key === favourite ? "★" : "☆";
+    star.textContent = favourites.has(key) ? "★" : "☆";
     star.title = "Make this your favourite and default";
     star.setAttribute("aria-label", "Make " + m.name + " my favourite");
     star.addEventListener("click", ev => {
       ev.preventDefault();
       ev.stopPropagation();
-      favourite = key;
-      writeStore(FAV_KEY, key);
-      writeStore(DEFAULT_KEY, [key]);
-      setSelection([key]);
+      favourites.has(key) ? favourites.delete(key) : favourites.add(key);
+      writeStore(FAV_KEY, [...favourites]);
       buildOpts();
     });
     label.append(cb, document.createTextNode(m.name), star);
@@ -300,6 +292,7 @@ buildOpts();
 
 document.getElementById("all").onclick = () => setSelection(Object.keys(MASJIDS));
 document.getElementById("none").onclick = () => setSelection([]);
+document.getElementById("favs").onclick = () => setSelection([...favourites]);
 
 document.getElementById("mini").addEventListener("click", ev => {
   const b = ev.target.closest("button[data-nav]");
@@ -418,7 +411,7 @@ function render() {
 
   if (shown === 0) {
     const msg = selected.size === 0
-      ? "No masjids selected. Tick a masjid above to see its events."
+      ? (favourites.size ? "No masjids selected. Tick a masjid above to see its events." : "No favourites yet. Tap ☆ next to a masjid to add it.")
       : "No events listed for this week.";
     box.innerHTML = `<div class="empty">${msg}</div>`;
   }
