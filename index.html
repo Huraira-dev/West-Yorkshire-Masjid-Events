@@ -59,6 +59,9 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
 .weekbar span{flex:1;text-align:center}
 .weekbar .tbtn{border-color:#fbf4e2;color:#fbf4e2}
 .dtoday{font-size:10px;font-weight:700;color:#fff;background:#0b3b35;border-radius:4px;padding:2px 6px;margin-left:auto;align-self:center}
+.opts label{position:relative}
+.star{background:none;border:none;color:#8a6b22;font-size:16px;line-height:1;padding:0 2px;margin-left:auto;cursor:pointer}
+.filters-head button{font-size:10px}
 </style>
 </head>
 <body>
@@ -82,6 +85,7 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
         <button id="all" type="button">All</button>
         <button id="none" type="button">None</button>
         <button id="def" type="button">Default</button>
+        <button id="save" type="button">Save as default</button>
       </div>
     </div>
     <div class="opts" id="opts"></div>
@@ -195,26 +199,42 @@ const EVENTS = [].concat(
   series(["2026-12-27"], "15:00", "15:45", { title: "The Muslim Family: Raising the Next Generation (Little Eyes, Lasting Lessons)", speaker: "Ustadh Ehsan Arshad", masjid: "muhammadi",
     desc: "Part of the Winter Conference 2026, after Salatul Dhuhr. Brothers and sisters welcome; food and refreshments served.", src: "Muhammadi Masjid" }),
   series(["2026-12-27"], "16:30", "17:15", { title: "The Muslim Family: Honouring Our Roots (The Hands That Raised Us)", speaker: "Shaykh Abu Suhaib Al-Bassam", masjid: "muhammadi",
-    desc: "Part of the Winter Conference 2026, after Salatul Dhuhr. Brothers and sisters welcome; food and refreshments served.", src: "Muhammadi Masjid" })
+    desc: "Part of the Winter Conference 2026, after Salatul Dhuhr. Brothers and sisters welcome; food and refreshments served.", src: "Muhammadi Masjid" }),
+  series(["2026-12-14"], "19:00", "19:45", { title: "'Umdatul-Ahkaam: A Foundational Guide to Fiqh Through Authentic Hadeeth", speaker: "Ustadh Hussain Sattar", masjid: "rahmah",
+    desc: "Weekly lessons every Monday from 7pm. Brothers and sisters welcome.", src: "Al-Rahmah Leeds" }),
+  series(["2026-12-14"], "19:15", "20:00", { title: "Qur'anic Reminders Series", speaker: "", masjid: "ibc",
+    desc: "Every Monday after Isha.", src: "Islam Bradford" }),
+  series(["2026-12-15"], "19:30", "20:15", { title: "Important Lessons for Every Muslim (Shaykh Abdul Azeez ibn Baaz)", speaker: "Ustaadh Daniyal Munir", masjid: "dewsbury",
+    desc: "Weekly every Tuesday after Isha. Ustaadh Daniyal is a graduate of the Islamic University of Madinah.", src: "IslamDewsbury" }),
+  series(["2026-12-17"], "10:00", "11:00", { title: "Mini Mu'mineens: Baby Play Group", speaker: "", masjid: "rahmah",
+    desc: "For mums and babies aged 0–3. A safe space to connect, socialise and learn together.", src: "Al-Rahmah Leeds" }),
+  series(["2026-12-17"], "14:00", "16:00", { title: "Masjid Advice Line (sisters)", speaker: "Apaa Ruxsana", masjid: "dewsbury",
+    desc: "For sisters only. By phone or WhatsApp: 07551 926771.", src: "IslamDewsbury" }),
+  series(["2026-12-17"], "17:00", "20:00", { title: "Winter Madrassah Fundraising Evening", speaker: "", masjid: "dewsbury",
+    desc: "Games, competitions, activities and food stalls. Mums and children only. Entry £1 per adult and 50p per child. All proceeds go to the Masjid.", src: "Islam Dewsbury" })
 );
 
-// Settings: masjids shown by default. Change to e.g. ["bd5"] to start with one masjid.
+// Settings: masjids shown by default. Change DEFAULT_MASJIDS to e.g. ["bd5"] to start with one masjid.
 const DEFAULT_MASJIDS = Object.keys(MASJIDS);
-const STORE_KEY = "wy-masjid-filter-v1";
+const DEFAULT_KEY = "wy-masjid-default-v1";
+const FAV_KEY = "wy-masjid-fav-v1";
 
-function loadSelected() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(STORE_KEY));
-    if (Array.isArray(saved)) return new Set(saved.filter(k => MASJIDS[k]));
-  } catch (e) {}
-  return new Set(DEFAULT_MASJIDS);
+function readStore(key) {
+  try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
+}
+function writeStore(key, value) {
+  try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
 }
 
-function saveSelected() {
-  try { localStorage.setItem(STORE_KEY, JSON.stringify([...selected])); } catch (e) {}
+function savedDefault() {
+  const v = readStore(DEFAULT_KEY);
+  return Array.isArray(v) ? v.filter(k => MASJIDS[k]) : DEFAULT_MASJIDS;
 }
 
-const selected = loadSelected();
+let favourite = readStore(FAV_KEY);
+if (!MASJIDS[favourite]) favourite = null;
+
+const selected = new Set(savedDefault());
 
 function addDays(iso, n) {
   const d = new Date(iso + "T12:00:00Z");
@@ -239,19 +259,37 @@ function mondayOf(iso) {
 let weekStart = mondayOf(todayIso());
 
 const optsEl = document.getElementById("opts");
-Object.entries(MASJIDS).forEach(([key, m]) => {
-  const label = document.createElement("label");
-  const cb = document.createElement("input");
-  cb.type = "checkbox";
-  cb.checked = selected.has(key);
-  cb.addEventListener("change", () => {
-    cb.checked ? selected.add(key) : selected.delete(key);
-    saveSelected();
-    render();
+
+function buildOpts() {
+  optsEl.innerHTML = "";
+  Object.entries(MASJIDS).forEach(([key, m]) => {
+    const label = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = selected.has(key);
+    cb.addEventListener("change", () => {
+      cb.checked ? selected.add(key) : selected.delete(key);
+      render();
+    });
+    const star = document.createElement("button");
+    star.type = "button";
+    star.className = "star";
+    star.textContent = key === favourite ? "★" : "☆";
+    star.title = "Make this your favourite and default";
+    star.setAttribute("aria-label", "Make " + m.name + " my favourite");
+    star.addEventListener("click", ev => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      favourite = key;
+      writeStore(FAV_KEY, key);
+      writeStore(DEFAULT_KEY, [key]);
+      setSelection([key]);
+      buildOpts();
+    });
+    label.append(cb, document.createTextNode(m.name), star);
+    optsEl.appendChild(label);
   });
-  label.append(cb, document.createTextNode(m.name));
-  optsEl.appendChild(label);
-});
+}
 
 function syncBoxes() {
   [...optsEl.querySelectorAll("input")].forEach((cb, i) => {
@@ -262,14 +300,21 @@ function syncBoxes() {
 function setSelection(keys) {
   selected.clear();
   keys.forEach(k => selected.add(k));
-  saveSelected();
   syncBoxes();
   render();
 }
 
+buildOpts();
+
 document.getElementById("all").onclick = () => setSelection(Object.keys(MASJIDS));
 document.getElementById("none").onclick = () => setSelection([]);
-document.getElementById("def").onclick = () => setSelection(DEFAULT_MASJIDS);
+document.getElementById("def").onclick = () => setSelection(savedDefault());
+document.getElementById("save").onclick = () => {
+  writeStore(DEFAULT_KEY, [...selected]);
+  const b = document.getElementById("save");
+  b.textContent = "Saved ✓";
+  setTimeout(() => { b.textContent = "Save as default"; }, 1500);
+};
 document.getElementById("prev").onclick = () => { weekStart = addDays(weekStart, -7); render(); };
 document.getElementById("next").onclick = () => { weekStart = addDays(weekStart, 7); render(); };
 document.getElementById("today").onclick = () => { weekStart = mondayOf(todayIso()); render(); };
@@ -334,7 +379,7 @@ function renderMini() {
   const first = `${y}-${mm}-01`;
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const lead = (new Date(first + "T12:00:00Z").getUTCDay() + 6) % 7;
-  const weekDays = [...Array(7)].map((_, i) => addDays(weekStart, i));
+  const weekDays = [...Array(5)].map((_, i) => addDays(weekStart, i));
 
   let html = `<div class="mini-head">${fmt(first, { month: "long", year: "numeric" })}</div><div class="mini-grid">`;
   ["M", "T", "W", "T", "F", "S", "S"].forEach(l => { html += `<div class="mini-dow">${l}</div>`; });
@@ -352,8 +397,8 @@ function renderMini() {
 
 function render() {
   const today = todayIso();
-  const days = [...Array(7)].map((_, i) => addDays(weekStart, i));
-  const end = days[6];
+  const days = [...Array(5)].map((_, i) => addDays(weekStart, i));
+  const end = days[4];
 
   document.getElementById("weekLabel").textContent =
     fmt(weekStart, { day: "numeric", month: "short" }) + " – " + fmt(end, { day: "numeric", month: "short" });
