@@ -72,7 +72,11 @@ const MASJIDS = {
   rahmah:   { name: "Al-Rahmah (Leeds)",     color: "#2e7d32" },
   ibc:      { name: "IB Centre (Bradford)",  color: "#c2410c" },
   bd5:      { name: "BD5 Masjid (Bradford)", color: "#4a5568" },
-  online:   { name: "Online",                color: "#0e7490" }
+  online:   { name: "Online",                color: "#0e7490" },
+  spotland: { name: "Spotland (Rochdale)",   color: "#6d28d9" },
+  tawheed:  { name: "At-Tawheed (Hyde)",     color: "#b45309" },
+  furqanmcr:{ name: "Al Furqan (Manchester)",color: "#0f766e" },
+  muhammadi:{ name: "Muhammadi (Bradford)",  color: "#9d174d" }
 };
 
 const EVENTS = [
@@ -94,11 +98,62 @@ const EVENTS = [
   { date: "2026-12-22", start: "19:30", end: "20:15", title: "Important Lessons", masjid: "dewsbury", location: "Dewsbury WF13" },
   { date: "2026-12-23", start: "16:00", end: "16:45", title: "Fiqh of Salah", masjid: "bd5", location: "Bradford BD5" },
   { date: "2026-12-24", start: "10:00", end: "11:00", title: "Mini Mu'mineens", masjid: "rahmah", location: "Leeds LS7" },
-  { date: "2026-12-24", start: "14:00", end: "16:00", title: "Masjid Advice Line (sisters)", masjid: "dewsbury", location: "Dewsbury WF13" }
+  { date: "2026-12-24", start: "14:00", end: "16:00", title: "Masjid Advice Line (sisters)", masjid: "dewsbury", location: "Dewsbury WF13" },
+  { date: "2026-12-25", start: "19:00", end: "19:45", title: "Book of Zuhd", masjid: "rahmah", location: "Leeds LS7" },
+  { date: "2026-12-25", start: "16:30", end: "18:00", title: "Youth Club", masjid: "jmah", location: "Halifax HX1" },
+  { date: "2026-12-25", start: "19:30", end: "20:15", title: "Fiqh", masjid: "online", location: "Zoom" },
+  { date: "2026-12-27", start: "10:30", end: "11:30", title: "Arabic", masjid: "ibrahim", location: "Huddersfield HD1" },
+  { date: "2026-12-27", start: "11:30", end: "12:30", title: "Back to Basics", masjid: "ibrahim", location: "Huddersfield HD1" },
+  { date: "2026-12-27", start: "13:00", end: "16:00", title: "The Year Behind & Ahead (sisters 17-25)", masjid: "dewsbury", location: "Dewsbury WF13" },
+  { date: "2026-12-27", start: "17:00", end: "19:00", title: "Masjid Advice Line", masjid: "dewsbury", location: "Dewsbury WF13" },
+  { date: "2026-12-28", start: "19:00", end: "19:45", title: "Follow the Prophet", masjid: "spotland", location: "Rochdale OL12" },
+  { date: "2026-12-28", start: "19:00", end: "19:45", title: "Umdatul-Ahkaam", masjid: "rahmah", location: "Leeds LS7" },
+  { date: "2026-12-28", start: "19:15", end: "20:00", title: "Qur'anic Reminders", masjid: "ibc", location: "Bradford BD8" },
+  { date: "2026-12-29", start: "19:30", end: "20:15", title: "Important Lessons", masjid: "dewsbury", location: "Dewsbury WF13" },
+  { date: "2026-12-29", start: "19:45", end: "20:30", title: "A Complete Religion", masjid: "tawheed", location: "Hyde SK14" },
+  { date: "2026-12-30", start: "19:00", end: "19:45", title: "Hold On Tight", masjid: "babul", location: "Wakefield WF2" },
+  { date: "2026-12-31", start: "10:00", end: "11:00", title: "Mini Mu'mineens", masjid: "rahmah", location: "Leeds LS7" },
+  { date: "2026-12-31", start: "14:00", end: "16:00", title: "Masjid Advice Line (sisters)", masjid: "dewsbury", location: "Dewsbury WF13" },
+  { date: "2026-12-31", start: "18:45", end: "19:30", title: "The Journey of the Soul", masjid: "furqanmcr", location: "Manchester M14" },
+  { date: "2026-12-31", start: "19:00", end: "19:45", title: "Beautiful Example", masjid: "muhammadi", location: "Bradford BD8" },
+  { date: "2027-01-01", start: "16:30", end: "18:00", title: "Youth Club", masjid: "jmah", location: "Halifax HX1" },
+  { date: "2027-01-01", start: "19:30", end: "20:15", title: "Fiqh", masjid: "online", location: "Zoom" },
+  { date: "2027-01-02", start: "19:00", end: "19:45", title: "Back to Basics", masjid: "quraish", location: "Leeds LS11" },
+  { date: "2027-01-03", start: "10:30", end: "11:30", title: "Arabic", masjid: "ibrahim", location: "Huddersfield HD1" },
+  { date: "2027-01-03", start: "11:30", end: "12:30", title: "Back to Basics", masjid: "ibrahim", location: "Huddersfield HD1" },
+  { date: "2027-01-03", start: "17:00", end: "19:00", title: "Masjid Advice Line", masjid: "dewsbury", location: "Dewsbury WF13" },
+  { date: "2027-01-04", start: "19:00", end: "19:45", title: "Umdatul-Ahkaam", masjid: "rahmah", location: "Leeds LS7" },
+  { date: "2027-01-04", start: "19:15", end: "20:00", title: "Qur'anic Reminders", masjid: "ibc", location: "Bradford BD8" },
+  { date: "2027-01-05", start: "19:30", end: "20:15", title: "Important Lessons", masjid: "dewsbury", location: "Dewsbury WF13" },
+  { date: "2027-01-07", start: "10:00", end: "11:00", title: "Mini Mu'mineens", masjid: "rahmah", location: "Leeds LS7" },
+  { date: "2027-01-07", start: "14:00", end: "16:00", title: "Masjid Advice Line (sisters)", masjid: "dewsbury", location: "Dewsbury WF13" },
+  { date: "2027-01-08", start: "16:30", end: "18:00", title: "Youth Club", masjid: "jmah", location: "Halifax HX1" },
+  { date: "2027-01-08", start: "19:30", end: "20:15", title: "Fiqh", masjid: "online", location: "Zoom" },
+  { date: "2027-01-09", start: "15:55", end: "16:40", title: "Know Your Deen (Maghrib)", masjid: "bd5", location: "Bradford BD5" },
+  { date: "2027-01-09", start: "19:00", end: "19:45", title: "Back to Basics", masjid: "quraish", location: "Leeds LS11" },
+  { date: "2027-01-10", start: "10:30", end: "11:30", title: "Arabic", masjid: "ibrahim", location: "Huddersfield HD1" },
+  { date: "2027-01-10", start: "11:30", end: "12:30", title: "Back to Basics", masjid: "ibrahim", location: "Huddersfield HD1" },
+  { date: "2027-01-10", start: "17:00", end: "19:00", title: "Masjid Advice Line", masjid: "dewsbury", location: "Dewsbury WF13" },
+  { date: "2027-01-11", start: "19:00", end: "19:45", title: "Umdatul-Ahkaam", masjid: "rahmah", location: "Leeds LS7" },
+  { date: "2027-01-11", start: "19:15", end: "20:00", title: "Qur'anic Reminders", masjid: "ibc", location: "Bradford BD8" },
+  { date: "2027-01-12", start: "19:30", end: "20:15", title: "Important Lessons", masjid: "dewsbury", location: "Dewsbury WF13" },
+  { date: "2027-01-14", start: "10:00", end: "11:00", title: "Mini Mu'mineens", masjid: "rahmah", location: "Leeds LS7" },
+  { date: "2027-01-14", start: "14:00", end: "16:00", title: "Masjid Advice Line (sisters)", masjid: "dewsbury", location: "Dewsbury WF13" },
+  { date: "2027-01-15", start: "16:30", end: "18:00", title: "Youth Club", masjid: "jmah", location: "Halifax HX1" },
+  { date: "2027-01-15", start: "19:30", end: "20:15", title: "Fiqh", masjid: "online", location: "Zoom" },
+  { date: "2027-01-16", start: "19:00", end: "19:45", title: "Back to Basics", masjid: "quraish", location: "Leeds LS11" },
+  { date: "2027-01-17", start: "10:30", end: "11:30", title: "Arabic", masjid: "ibrahim", location: "Huddersfield HD1" },
+  { date: "2027-01-17", start: "11:30", end: "12:30", title: "Back to Basics", masjid: "ibrahim", location: "Huddersfield HD1" },
+  { date: "2027-01-17", start: "17:00", end: "19:00", title: "Masjid Advice Line", masjid: "dewsbury", location: "Dewsbury WF13" },
+  { date: "2027-01-18", start: "19:00", end: "19:45", title: "Umdatul-Ahkaam", masjid: "rahmah", location: "Leeds LS7" },
+  { date: "2027-01-18", start: "19:15", end: "20:00", title: "Qur'anic Reminders", masjid: "ibc", location: "Bradford BD8" },
+  { date: "2027-01-19", start: "19:30", end: "20:15", title: "Important Lessons", masjid: "dewsbury", location: "Dewsbury WF13" },
+  { date: "2027-01-21", start: "10:00", end: "11:00", title: "Mini Mu'mineens", masjid: "rahmah", location: "Leeds LS7" },
+  { date: "2027-01-21", start: "14:00", end: "16:00", title: "Masjid Advice Line (sisters)", masjid: "dewsbury", location: "Dewsbury WF13" }
 ];
 
 // Weeks start on Friday 18 Dec 2026; add more weeks here as new events are listed
-const WEEK_STARTS = ["2026-12-18"];
+const WEEK_STARTS = ["2026-12-18", "2026-12-25", "2027-01-01", "2027-01-08", "2027-01-15"];
 
 let weekIndex = 0;
 const selected = new Set(Object.keys(MASJIDS));
