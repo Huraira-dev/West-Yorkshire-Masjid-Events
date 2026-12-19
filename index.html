@@ -52,10 +52,14 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
 .mini-head{text-align:center;font-size:11px;font-weight:700;letter-spacing:.12em;color:#0b3b35;text-transform:uppercase;margin-bottom:4px}
 .mini-nav{display:flex;justify-content:space-between;gap:4px;margin-bottom:4px}
 .mini-nav button{background:none;border:1px solid #0b3b35;color:#0b3b35;border-radius:5px;padding:3px 8px;font-size:11px;font-weight:700;cursor:pointer}
-.mini-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;text-align:center}
+.mini-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
 .mini-dow{font-size:10px;font-weight:700;color:#8a6b22;padding-bottom:2px}
-.mini-day{border:1px solid transparent;border-radius:6px;font-size:13px;font-weight:700;padding:4px 0;color:#1d2b2a;background:#f0e2b6}
-.mini-day.today{border-color:#0b3b35;background:#0b3b35;color:#fbf4e2}
+.mini-day{font-family:inherit;border:1px solid transparent;border-radius:6px;font-size:13px;font-weight:700;padding:4px 0;color:#1d2b2a;background:#f0e2b6}
+.mini-day.today{border:2px solid #0b3b35;background:#fbf7ec;color:#0b3b35}
+.mini-day.active{outline:2px solid #e2bd62;outline-offset:1px}
+.dh{cursor:pointer}
+.filterbar{background:#fbf7ec;color:#0b3b35;border-radius:8px;padding:7px 10px;margin-bottom:8px;font-size:12px;font-weight:700;text-align:center}
+.filterbar button{background:#0b3b35;color:#fbf4e2;border:none;border-radius:5px;padding:3px 8px;font-size:11px;font-weight:700;cursor:pointer;margin-left:6px}
 .weekbar{gap:6px}
 .weekbar span{flex:1;text-align:center}
 .weekbar .tbtn{border-color:#fbf4e2;color:#fbf4e2}
@@ -243,6 +247,7 @@ function mondayOf(iso) {
 }
 
 let weekStart = mondayOf(todayIso());
+let dayFilter = null; // a single day picked by tapping a day; null shows the whole week
 
 const optsEl = document.getElementById("opts");
 
@@ -295,8 +300,16 @@ document.getElementById("none").onclick = () => setSelection([]);
 document.getElementById("favs").onclick = () => setSelection([...favourites]);
 
 document.getElementById("mini").addEventListener("click", ev => {
+  const dayBtn = ev.target.closest("button[data-day]");
+  if (dayBtn) {
+    const iso = dayBtn.dataset.day;
+    dayFilter = dayFilter === iso ? null : iso;
+    render();
+    return;
+  }
   const b = ev.target.closest("button[data-nav]");
   if (!b) return;
+  dayFilter = null;
   if (b.dataset.nav === "prev") weekStart = addDays(weekStart, -7);
   else if (b.dataset.nav === "next") weekStart = addDays(weekStart, 7);
   else weekStart = mondayOf(todayIso());
@@ -351,7 +364,7 @@ document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeDetai
 function renderMini() {
   const today = todayIso();
   const thu = addDays(weekStart, 3); // Thursday decides the month shown
-  const weekDays = [...Array(5)].map((_, i) => addDays(weekStart, i));
+  const weekDays = [...Array(7)].map((_, i) => addDays(weekStart, i));
 
   let html = `<div class="mini-head">${fmt(thu, { month: "long", year: "numeric" })}</div>`;
   html += `<div class="mini-nav">` +
@@ -359,10 +372,12 @@ function renderMini() {
     `<button type="button" data-nav="today">Today</button>` +
     `<button type="button" data-nav="next">Next &rarr;</button></div>`;
   html += `<div class="mini-grid">`;
-  ["M", "T", "W", "T", "F"].forEach(l => { html += `<div class="mini-dow">${l}</div>`; });
+  ["M", "T", "W", "T", "F", "S", "S"].forEach(l => { html += `<div class="mini-dow">${l}</div>`; });
   weekDays.forEach(iso => {
-    const cls = iso === today ? "mini-day today" : "mini-day";
-    html += `<div class="${cls}">${Number(iso.slice(8))}</div>`;
+    const cls = ["mini-day"];
+    if (iso === today) cls.push("today");
+    if (iso === dayFilter) cls.push("active");
+    html += `<button type="button" class="${cls.join(" ")}" data-day="${iso}">${Number(iso.slice(8))}</button>`;
   });
   html += `</div>`;
   document.getElementById("mini").innerHTML = html;
@@ -370,16 +385,21 @@ function renderMini() {
 
 function render() {
   const today = todayIso();
-  const days = [...Array(5)].map((_, i) => addDays(weekStart, i));
-  const end = days[4];
+  const days = [...Array(7)].map((_, i) => addDays(weekStart, i));
+  const shownDays = dayFilter ? days.filter(d => d === dayFilter) : days;
+  const end = days[6];
 
   renderMini();
 
   const box = document.getElementById("days");
-  box.innerHTML = "";
+  box.innerHTML = dayFilter
+    ? `<div class="filterbar">Showing ${fmt(dayFilter, { weekday: "long", day: "numeric", month: "short" })}<button type="button" id="clearDay">Show all days</button></div>`
+    : "";
+  const clearBtn = document.getElementById("clearDay");
+  if (clearBtn) clearBtn.onclick = () => { dayFilter = null; render(); };
   let shown = 0;
 
-  days.forEach(day => {
+  shownDays.forEach(day => {
     const items = EVENTS
       .filter(e => e.date === day && selected.has(e.masjid))
       .sort((a, b) => a.start.localeCompare(b.start));
@@ -392,6 +412,8 @@ function render() {
       `<div class="dh"><span class="dd">${fmt(day, { weekday: "long" })}</span>` +
       `<span class="dw">${fmt(day, { day: "numeric", month: "short" })}</span>` +
       (day === today ? `<span class="dtoday">Today</span>` : "") + `</div>`;
+
+    card.querySelector(".dh").onclick = () => { dayFilter = dayFilter === day ? null : day; render(); };
 
     items.forEach(e => {
       const m = MASJIDS[e.masjid];
