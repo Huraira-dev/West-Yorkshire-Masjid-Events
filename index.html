@@ -48,19 +48,20 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
 .sheet p{font-size:13px;line-height:1.5;margin:12px 0 0;color:#1d2b2a}
 .sheet a{color:#2c5597;font-weight:700}
 .src{font-size:11px;color:#5b6b6a;margin-top:14px;border-top:1px solid #efe6cc;padding-top:10px}
-.mini{background:#fbf7ec;border-radius:10px;padding:8px 10px;margin-bottom:10px}
-.mini-head{text-align:center;font-size:12px;font-weight:700;letter-spacing:.12em;color:#0b3b35;text-transform:uppercase;margin-bottom:6px}
-.mini-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.mini{background:#fbf7ec;border-radius:10px;padding:6px 8px;margin-bottom:10px}
+.mini-head{text-align:center;font-size:11px;font-weight:700;letter-spacing:.12em;color:#0b3b35;text-transform:uppercase;margin-bottom:4px}
+.mini-nav{display:flex;justify-content:space-between;gap:4px;margin-bottom:4px}
+.mini-nav button{background:none;border:1px solid #0b3b35;color:#0b3b35;border-radius:5px;padding:3px 8px;font-size:11px;font-weight:700;cursor:pointer}
+.mini-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;text-align:center}
 .mini-dow{font-size:10px;font-weight:700;color:#8a6b22;padding-bottom:2px}
-.mini-day{background:none;border:1px solid transparent;border-radius:6px;font-size:12px;padding:5px 0;color:#1d2b2a;cursor:pointer}
-.mini-day.inweek{background:#f0e2b6}
-.mini-day.today{border-color:#0b3b35;font-weight:800}
+.mini-day{border:1px solid transparent;border-radius:6px;font-size:13px;font-weight:700;padding:4px 0;color:#1d2b2a;background:#f0e2b6}
+.mini-day.today{border-color:#0b3b35;background:#0b3b35;color:#fbf4e2}
 .weekbar{gap:6px}
 .weekbar span{flex:1;text-align:center}
 .weekbar .tbtn{border-color:#fbf4e2;color:#fbf4e2}
 .dtoday{font-size:10px;font-weight:700;color:#fff;background:#0b3b35;border-radius:4px;padding:2px 6px;margin-left:auto;align-self:center}
 .opts label{position:relative}
-.star{background:none;border:none;color:#8a6b22;font-size:16px;line-height:1;padding:0 2px;margin-left:auto;cursor:pointer}
+.star{background:none;border:none;color:#8a6b22;font-size:12px;line-height:1;padding:0 2px;margin-left:auto;cursor:pointer;opacity:.35}
 .filters-head button{font-size:10px}
 </style>
 </head>
@@ -71,21 +72,12 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
 
   <div class="mini" id="mini"></div>
 
-  <div class="weekbar">
-    <button id="prev" type="button">&larr; Prev</button>
-    <span id="weekLabel"></span>
-    <button id="today" class="tbtn" type="button">Today</button>
-    <button id="next" type="button">Next &rarr;</button>
-  </div>
-
   <div class="filters">
     <div class="filters-head">
       <span>SHOW MASJIDS</span>
       <div>
         <button id="all" type="button">All</button>
         <button id="none" type="button">None</button>
-        <button id="def" type="button">Default</button>
-        <button id="save" type="button">Save as default</button>
       </div>
     </div>
     <div class="opts" id="opts"></div>
@@ -308,21 +300,13 @@ buildOpts();
 
 document.getElementById("all").onclick = () => setSelection(Object.keys(MASJIDS));
 document.getElementById("none").onclick = () => setSelection([]);
-document.getElementById("def").onclick = () => setSelection(savedDefault());
-document.getElementById("save").onclick = () => {
-  writeStore(DEFAULT_KEY, [...selected]);
-  const b = document.getElementById("save");
-  b.textContent = "Saved ✓";
-  setTimeout(() => { b.textContent = "Save as default"; }, 1500);
-};
-document.getElementById("prev").onclick = () => { weekStart = addDays(weekStart, -7); render(); };
-document.getElementById("next").onclick = () => { weekStart = addDays(weekStart, 7); render(); };
-document.getElementById("today").onclick = () => { weekStart = mondayOf(todayIso()); render(); };
 
 document.getElementById("mini").addEventListener("click", ev => {
-  const b = ev.target.closest("button[data-iso]");
+  const b = ev.target.closest("button[data-nav]");
   if (!b) return;
-  weekStart = mondayOf(b.dataset.iso);
+  if (b.dataset.nav === "prev") weekStart = addDays(weekStart, -7);
+  else if (b.dataset.nav === "next") weekStart = addDays(weekStart, 7);
+  else weekStart = mondayOf(todayIso());
   render();
 });
 
@@ -373,24 +357,20 @@ document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeDetai
 // Small month grid: today ringed, the week in view shaded
 function renderMini() {
   const today = todayIso();
-  const thu = addDays(weekStart, 3); // Thursday decides which month is shown
-  const [y, m] = thu.split("-").map(Number);
-  const mm = String(m).padStart(2, "0");
-  const first = `${y}-${mm}-01`;
-  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
-  const lead = (new Date(first + "T12:00:00Z").getUTCDay() + 6) % 7;
+  const thu = addDays(weekStart, 3); // Thursday decides the month shown
   const weekDays = [...Array(5)].map((_, i) => addDays(weekStart, i));
 
-  let html = `<div class="mini-head">${fmt(first, { month: "long", year: "numeric" })}</div><div class="mini-grid">`;
-  ["M", "T", "W", "T", "F", "S", "S"].forEach(l => { html += `<div class="mini-dow">${l}</div>`; });
-  for (let i = 0; i < lead; i++) html += `<div></div>`;
-  for (let d = 1; d <= daysInMonth; d++) {
-    const iso = `${y}-${mm}-${String(d).padStart(2, "0")}`;
-    const cls = ["mini-day"];
-    if (weekDays.includes(iso)) cls.push("inweek");
-    if (iso === today) cls.push("today");
-    html += `<button type="button" class="${cls.join(" ")}" data-iso="${iso}">${d}</button>`;
-  }
+  let html = `<div class="mini-head">${fmt(thu, { month: "long", year: "numeric" })}</div>`;
+  html += `<div class="mini-nav">` +
+    `<button type="button" data-nav="prev">&larr; Prev</button>` +
+    `<button type="button" data-nav="today">Today</button>` +
+    `<button type="button" data-nav="next">Next &rarr;</button></div>`;
+  html += `<div class="mini-grid">`;
+  ["M", "T", "W", "T", "F"].forEach(l => { html += `<div class="mini-dow">${l}</div>`; });
+  weekDays.forEach(iso => {
+    const cls = iso === today ? "mini-day today" : "mini-day";
+    html += `<div class="${cls}">${Number(iso.slice(8))}</div>`;
+  });
   html += `</div>`;
   document.getElementById("mini").innerHTML = html;
 }
@@ -399,9 +379,6 @@ function render() {
   const today = todayIso();
   const days = [...Array(5)].map((_, i) => addDays(weekStart, i));
   const end = days[4];
-
-  document.getElementById("weekLabel").textContent =
-    fmt(weekStart, { day: "numeric", month: "short" }) + " – " + fmt(end, { day: "numeric", month: "short" });
 
   renderMini();
 
