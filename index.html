@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>West Yorkshire Masjid Events</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,Helvetica,system-ui,sans-serif;background:#0b3b35;color:#1d2b2a;min-height:100vh}
+.wrap{max-width:430px;margin:0 auto;padding:24px 14px 20px}
+.kick{text-align:center;font-size:10px;font-weight:700;letter-spacing:.3em;color:#e2bd62}
+h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:30px;line-height:1.1;margin:8px 0 4px;color:#fbf4e2}
+.weekbar{display:flex;align-items:center;justify-content:space-between;color:#e2bd62;font-size:12px;font-weight:700;letter-spacing:.12em;margin:10px 0 12px}
+.weekbar button{background:none;border:1px solid #e2bd62;color:#e2bd62;border-radius:6px;padding:4px 10px;font-weight:700;cursor:pointer}
+.filters{background:#fbf7ec;border-radius:10px;padding:10px 12px;margin-bottom:12px}
+.filters-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.filters-head span{font-size:11px;font-weight:700;letter-spacing:.14em;color:#8a6b22}
+.filters-head button{background:#0b3b35;color:#fbf4e2;border:none;border-radius:5px;padding:4px 9px;font-size:11px;font-weight:700;cursor:pointer;margin-left:4px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
+.opts label{font-size:12px;display:flex;align-items:center;gap:6px;cursor:pointer}
+.opts input{width:16px;height:16px;accent-color:#0b3b35}
+.day{background:#fbf7ec;border-radius:10px;margin-bottom:8px;overflow:hidden}
+.dh{padding:8px 12px;border-bottom:2px solid #e2bd62;display:flex;align-items:baseline;gap:8px}
+.dd{font-size:20px;font-weight:800;color:#0b3b35}
+.dw{font-size:10px;font-weight:700;letter-spacing:.14em;color:#8a6b22;text-transform:uppercase}
+.ev{display:flex;gap:10px;padding:7px 12px;border-top:1px solid #efe6cc}
+.ev:first-of-type{border-top:none}
+.time{width:58px;flex:none;font-size:12px;font-weight:700;color:#0b3b35}
+.info{flex:1;min-width:0}
+.title{font-size:13px;font-weight:700;line-height:1.25}
+.meta{font-size:11px;color:#5b6b6a;margin-top:2px;line-height:1.35}
+.tag{display:inline-block;color:#fff;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;margin-bottom:3px}
+.empty{text-align:center;color:#fbf4e2;font-size:13px;padding:30px 10px;background:rgba(0,0,0,.15);border-radius:10px}
+.disc{text-align:center;font-size:8px;line-height:1.4;color:#9fbcb4;margin-top:14px;padding:0 8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="kick">WEST YORKSHIRE</div>
+  <h1>Masjid Events</h1>
+
+  <div class="weekbar">
+    <button id="prev" type="button">&larr; Prev</button>
+    <span id="weekLabel"></span>
+    <button id="next" type="button">Next &rarr;</button>
+  </div>
+
+  <div class="filters">
+    <div class="filters-head">
+      <span>SHOW MASJIDS</span>
+      <div>
+        <button id="all" type="button">All</button>
+        <button id="none" type="button">None</button>
+      </div>
+    </div>
+    <div class="opts" id="opts"></div>
+  </div>
+
+  <div id="days"></div>
+
+  <div class="disc">Compiled by an individual from masjid calendars and WhatsApp announcements. Errors are possible, and events may be updated or cancelled by the masjids at any time. Please check with each masjid before attending.</div>
+</div>
+
+<script>
+// Events: date (YYYY-MM-DD), start/end (24h, London time), title, masjid key, location
+const MASJIDS = {
+  jmah:     { name: "JMAH Halifax",          color: "#1d7a6e" },
+  quraish:  { name: "Quraish (Leeds)",       color: "#2c5597" },
+  dewsbury: { name: "IslamDewsbury",         color: "#8a4b12" },
+  babul:    { name: "Bab Ul Islam (Wakefield)", color: "#a3253b" },
+  ibrahim:  { name: "Ibrahim (Huddersfield)",color: "#7b2d8e" },
+  rahmah:   { name: "Al-Rahmah (Leeds)",     color: "#2e7d32" },
+  ibc:      { name: "IB Centre (Bradford)",  color: "#c2410c" },
+  bd5:      { name: "BD5 Masjid (Bradford)", color: "#4a5568" },
+  online:   { name: "Online",                color: "#0e7490" }
+};
+
+const EVENTS = [
+  { date: "2026-12-18", start: "16:30", end: "18:00", title: "Youth Club", masjid: "jmah", location: "Halifax HX1" },
+  { date: "2026-12-18", start: "19:00", end: "19:45", title: "Dark Reality", masjid: "quraish", location: "Beeston LS11" },
+  { date: "2026-12-18", start: "19:15", end: "20:00", title: "Knowing the Soul", masjid: "dewsbury", location: "Dewsbury WF13" },
+  { date: "2026-12-18", start: "19:30", end: "20:15", title: "Fiqh", masjid: "online", location: "Zoom" },
+  { date: "2026-12-19", start: "16:15", end: "17:00", title: "Kids Fun Day (Boys)", masjid: "babul", location: "Wakefield WF2" },
+  { date: "2026-12-20", start: "10:30", end: "11:30", title: "Arabic", masjid: "ibrahim", location: "Huddersfield HD1" },
+  { date: "2026-12-20", start: "11:30", end: "12:30", title: "Back to Basics", masjid: "ibrahim", location: "Huddersfield HD1" },
+  { date: "2026-12-20", start: "16:15", end: "17:00", title: "Kids Fun Day (Girls)", masjid: "babul", location: "Wakefield WF2" },
+  { date: "2026-12-20", start: "17:00", end: "19:00", title: "Masjid Advice Line", masjid: "dewsbury", location: "Dewsbury WF13" },
+  { date: "2026-12-20", start: "18:45", end: "19:30", title: "Festive Dilemma", masjid: "jmah", location: "Halifax HX1" },
+  { date: "2026-12-20", start: "19:00", end: "19:45", title: "Back to Basics", masjid: "quraish", location: "Beeston LS11" },
+  { date: "2026-12-21", start: "16:00", end: "16:45", title: "Shahadah", masjid: "bd5", location: "Bradford BD5" },
+  { date: "2026-12-21", start: "19:00", end: "19:45", title: "Umdatul-Ahkaam", masjid: "rahmah", location: "Leeds LS7" },
+  { date: "2026-12-21", start: "19:15", end: "20:00", title: "Qur'anic Reminders", masjid: "ibc", location: "Bradford BD8" },
+  { date: "2026-12-22", start: "16:00", end: "16:45", title: "Essentials of Tahara", masjid: "bd5", location: "Bradford BD5" },
+  { date: "2026-12-22", start: "19:30", end: "20:15", title: "Important Lessons", masjid: "dewsbury", location: "Dewsbury WF13" },
+  { date: "2026-12-23", start: "16:00", end: "16:45", title: "Fiqh of Salah", masjid: "bd5", location: "Bradford BD5" },
+  { date: "2026-12-24", start: "10:00", end: "11:00", title: "Mini Mu'mineens", masjid: "rahmah", location: "Leeds LS7" },
+  { date: "2026-12-24", start: "14:00", end: "16:00", title: "Masjid Advice Line (sisters)", masjid: "dewsbury", location: "Dewsbury WF13" }
+];
+
+// Weeks start on Friday 18 Dec 2026; add more weeks here as new events are listed
+const WEEK_STARTS = ["2026-12-18"];
+
+let weekIndex = 0;
+const selected = new Set(Object.keys(MASJIDS));
+
+const optsEl = document.getElementById("opts");
+Object.entries(MASJIDS).forEach(([key, m]) => {
+  const label = document.createElement("label");
+  const cb = document.createElement("input");
+  cb.type = "checkbox";
+  cb.checked = true;
+  cb.addEventListener("change", () => {
+    cb.checked ? selected.add(key) : selected.delete(key);
+    render();
+  });
+  label.append(cb, document.createTextNode(m.name));
+  optsEl.appendChild(label);
+});
+
+document.getElementById("all").onclick = () => { selected.clear(); Object.keys(MASJIDS).forEach(k => selected.add(k)); syncBoxes(); render(); };
+document.getElementById("none").onclick = () => { selected.clear(); syncBoxes(); render(); };
+document.getElementById("prev").onclick = () => { if (weekIndex > 0) { weekIndex--; render(); } };
+document.getElementById("next").onclick = () => { if (weekIndex < WEEK_STARTS.length - 1) { weekIndex++; render(); } };
+
+function syncBoxes() {
+  [...optsEl.querySelectorAll("input")].forEach((cb, i) => {
+    cb.checked = selected.has(Object.keys(MASJIDS)[i]);
+  });
+}
+
+function addDays(iso, n) {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+function fmt(iso, opts) {
+  return new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", ...opts });
+}
+
+function render() {
+  const start = WEEK_STARTS[weekIndex];
+  const days = [...Array(7)].map((_, i) => addDays(start, i));
+  const end = days[6];
+
+  document.getElementById("weekLabel").textContent =
+    fmt(start, { day: "numeric", month: "short" }) + " – " + fmt(end, { day: "numeric", month: "short" });
+  document.getElementById("prev").disabled = weekIndex === 0;
+  document.getElementById("next").disabled = weekIndex === WEEK_STARTS.length - 1;
+
+  const box = document.getElementById("days");
+  box.innerHTML = "";
+  let shown = 0;
+
+  days.forEach(day => {
+    const items = EVENTS
+      .filter(e => e.date === day && selected.has(e.masjid))
+      .sort((a, b) => a.start.localeCompare(b.start));
+    if (!items.length) return;
+    shown += items.length;
+
+    const card = document.createElement("div");
+    card.className = "day";
+    card.innerHTML =
+      `<div class="dh"><span class="dd">${fmt(day, { day: "numeric" })}</span>` +
+      `<span class="dw">${fmt(day, { weekday: "long", month: "short" })}</span></div>`;
+
+    items.forEach(e => {
+      const m = MASJIDS[e.masjid];
+      const row = document.createElement("div");
+      row.className = "ev";
+      row.innerHTML =
+        `<div class="time">${e.start}–${e.end}</div>` +
+        `<div class="info"><span class="tag" style="background:${m.color}">${m.name}</span>` +
+        `<div class="title"></div><div class="meta">${e.location}</div></div>`;
+      row.querySelector(".title").textContent = e.title;
+      card.appendChild(row);
+    });
+    box.appendChild(card);
+  });
+
+  if (shown === 0) {
+    const msg = selected.size === 0 ? "No masjids selected. Tick a masjid above to see its events." : "No events this week for the selected masjids.";
+    box.innerHTML = `<div class="empty">${msg}</div>`;
+  }
+}
+
+render();
+</script>
+</body>
+</html>
