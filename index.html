@@ -12,6 +12,7 @@ body{margin:0;font-family:Arial,Helvetica,system-ui,sans-serif;background:#0b3b3
 h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:italic;font-size:30px;line-height:1.1;margin:8px 0 4px;color:#fbf4e2}
 .weekbar{display:flex;align-items:center;justify-content:space-between;color:#e2bd62;font-size:12px;font-weight:700;letter-spacing:.12em;margin:10px 0 12px}
 .weekbar button{background:none;border:1px solid #e2bd62;color:#e2bd62;border-radius:6px;padding:4px 10px;font-weight:700;cursor:pointer}
+.weekbar button:disabled{opacity:.35;cursor:default}
 .filters{background:#fbf7ec;border-radius:10px;padding:10px 12px;margin-bottom:12px}
 .filters-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
 .filters-head span{font-size:11px;font-weight:700;letter-spacing:.14em;color:#8a6b22}
@@ -23,15 +24,30 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
 .dh{padding:8px 12px;border-bottom:2px solid #e2bd62;display:flex;align-items:baseline;gap:8px}
 .dd{font-size:20px;font-weight:800;color:#0b3b35}
 .dw{font-size:10px;font-weight:700;letter-spacing:.14em;color:#8a6b22;text-transform:uppercase}
-.ev{display:flex;gap:10px;padding:7px 12px;border-top:1px solid #efe6cc}
+.ev{display:flex;gap:10px;padding:8px 12px;border-top:1px solid #efe6cc;cursor:pointer}
+.ev:hover{background:#f4eedb}
 .ev:first-of-type{border-top:none}
-.time{width:58px;flex:none;font-size:12px;font-weight:700;color:#0b3b35}
+.time{width:58px;flex:none;font-size:12px;font-weight:700;color:#0b3b35;padding-top:1px}
 .info{flex:1;min-width:0}
-.title{font-size:13px;font-weight:700;line-height:1.25}
-.meta{font-size:11px;color:#5b6b6a;margin-top:2px;line-height:1.35}
 .tag{display:inline-block;color:#fff;border-radius:4px;padding:1px 6px;font-size:10px;font-weight:700;margin-bottom:3px}
+.title{font-size:13px;font-weight:700;line-height:1.3}
+.speaker{font-size:12px;color:#2c5597;margin-top:2px;line-height:1.3}
+.meta{font-size:11px;color:#5b6b6a;margin-top:2px;line-height:1.35}
 .empty{text-align:center;color:#fbf4e2;font-size:13px;padding:30px 10px;background:rgba(0,0,0,.15);border-radius:10px}
 .disc{text-align:center;font-size:8px;line-height:1.4;color:#9fbcb4;margin-top:14px;padding:0 8px}
+/* details panel */
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center;z-index:10}
+.overlay.open{display:flex}
+.sheet{background:#fbf7ec;width:100%;max-width:430px;max-height:88vh;overflow-y:auto;border-radius:14px 14px 0 0;padding:18px 18px 22px;position:relative}
+.close{position:absolute;top:10px;right:12px;background:none;border:none;font-size:26px;line-height:1;color:#0b3b35;cursor:pointer}
+.sheet .tag{margin-bottom:8px}
+.sheet h2{font-size:19px;line-height:1.25;margin:0 24px 6px 0;color:#0b3b35}
+.sheet .sp{font-size:14px;color:#2c5597;font-weight:700;margin-bottom:10px}
+.row2{display:flex;gap:8px;font-size:13px;line-height:1.4;margin:6px 0}
+.row2 b{width:72px;flex:none;color:#8a6b22;font-size:11px;letter-spacing:.08em;text-transform:uppercase;padding-top:2px}
+.sheet p{font-size:13px;line-height:1.5;margin:12px 0 0;color:#1d2b2a}
+.sheet a{color:#2c5597;font-weight:700}
+.src{font-size:11px;color:#5b6b6a;margin-top:14px;border-top:1px solid #efe6cc;padding-top:10px}
 </style>
 </head>
 <body>
@@ -61,92 +77,99 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
   <div class="disc">Compiled by an individual from masjid calendars and WhatsApp announcements. Errors are possible, and events may be updated or cancelled by the masjids at any time. Please check with each masjid before attending.</div>
 </div>
 
+<div class="overlay" id="overlay">
+  <div class="sheet" id="sheet">
+    <button class="close" id="closeBtn" type="button" aria-label="Close">&times;</button>
+    <div id="detail"></div>
+  </div>
+</div>
+
 <script>
-// Events: date (YYYY-MM-DD), start/end (24h, London time), title, masjid key, location
 const MASJIDS = {
-  jmah:     { name: "JMAH Halifax",          color: "#1d7a6e" },
-  quraish:  { name: "Quraish (Leeds)",       color: "#2c5597" },
-  dewsbury: { name: "IslamDewsbury",         color: "#8a4b12" },
-  babul:    { name: "Bab Ul Islam (Wakefield)", color: "#a3253b" },
-  ibrahim:  { name: "Ibrahim (Huddersfield)",color: "#7b2d8e" },
-  rahmah:   { name: "Al-Rahmah (Leeds)",     color: "#2e7d32" },
-  ibc:      { name: "IB Centre (Bradford)",  color: "#c2410c" },
-  bd5:      { name: "BD5 Masjid (Bradford)", color: "#4a5568" },
-  online:   { name: "Online",                color: "#0e7490" },
-  muhammadi:{ name: "Muhammadi (Bradford)",  color: "#9d174d" }
+  jmah:     { name: "JMAH Halifax",              color: "#1d7a6e" },
+  quraish:  { name: "Quraish (Leeds)",           color: "#2c5597" },
+  dewsbury: { name: "IslamDewsbury",             color: "#8a4b12" },
+  babul:    { name: "Bab Ul Islam (Wakefield)",  color: "#a3253b" },
+  ibrahim:  { name: "Ibrahim (Huddersfield)",    color: "#7b2d8e" },
+  rahmah:   { name: "Al-Rahmah (Leeds)",         color: "#2e7d32" },
+  ibc:      { name: "IB Centre (Bradford)",      color: "#c2410c" },
+  bd5:      { name: "BD5 Masjid (Bradford)",     color: "#4a5568" },
+  muhammadi:{ name: "Muhammadi (Bradford)",      color: "#9d174d" },
+  online:   { name: "Online",                    color: "#0e7490" }
 };
 
-const EVENTS = [
-  { date: "2026-12-18", start: "16:30", end: "18:00", title: "Youth Club", masjid: "jmah", location: "Halifax HX1" },
-  { date: "2026-12-18", start: "19:00", end: "19:45", title: "Dark Reality", masjid: "quraish", location: "Beeston LS11" },
-  { date: "2026-12-18", start: "19:15", end: "20:00", title: "Knowing the Soul", masjid: "dewsbury", location: "Dewsbury WF13" },
-  { date: "2026-12-18", start: "19:30", end: "20:15", title: "Fiqh", masjid: "online", location: "Zoom" },
-  { date: "2026-12-19", start: "16:15", end: "17:00", title: "Kids Fun Day (Boys)", masjid: "babul", location: "Wakefield WF2" },
-  { date: "2026-12-20", start: "10:30", end: "11:30", title: "Arabic", masjid: "ibrahim", location: "Huddersfield HD1" },
-  { date: "2026-12-20", start: "11:30", end: "12:30", title: "Back to Basics", masjid: "ibrahim", location: "Huddersfield HD1" },
-  { date: "2026-12-20", start: "16:15", end: "17:00", title: "Kids Fun Day (Girls)", masjid: "babul", location: "Wakefield WF2" },
-  { date: "2026-12-20", start: "17:00", end: "19:00", title: "Masjid Advice Line", masjid: "dewsbury", location: "Dewsbury WF13" },
-  { date: "2026-12-20", start: "18:45", end: "19:30", title: "Festive Dilemma", masjid: "jmah", location: "Halifax HX1" },
-  { date: "2026-12-20", start: "19:00", end: "19:45", title: "Back to Basics", masjid: "quraish", location: "Beeston LS11" },
-  { date: "2026-12-21", start: "16:00", end: "16:45", title: "Shahadah", masjid: "bd5", location: "Bradford BD5" },
-  { date: "2026-12-21", start: "19:00", end: "19:45", title: "Umdatul-Ahkaam", masjid: "rahmah", location: "Leeds LS7" },
-  { date: "2026-12-21", start: "19:15", end: "20:00", title: "Qur'anic Reminders", masjid: "ibc", location: "Bradford BD8" },
-  { date: "2026-12-22", start: "16:00", end: "16:45", title: "Essentials of Tahara", masjid: "bd5", location: "Bradford BD5" },
-  { date: "2026-12-22", start: "19:30", end: "20:15", title: "Important Lessons", masjid: "dewsbury", location: "Dewsbury WF13" },
-  { date: "2026-12-23", start: "16:00", end: "16:45", title: "Fiqh of Salah", masjid: "bd5", location: "Bradford BD5" },
-  { date: "2026-12-24", start: "10:00", end: "11:00", title: "Mini Mu'mineens", masjid: "rahmah", location: "Leeds LS7" },
-  { date: "2026-12-24", start: "14:00", end: "16:00", title: "Masjid Advice Line (sisters)", masjid: "dewsbury", location: "Dewsbury WF13" },
-  { date: "2026-12-25", start: "19:00", end: "19:45", title: "Book of Zuhd", masjid: "rahmah", location: "Leeds LS7" },
-  { date: "2026-12-25", start: "16:30", end: "18:00", title: "Youth Club", masjid: "jmah", location: "Halifax HX1" },
-  { date: "2026-12-25", start: "19:30", end: "20:15", title: "Fiqh", masjid: "online", location: "Zoom" },
-  { date: "2026-12-27", start: "10:30", end: "11:30", title: "Arabic", masjid: "ibrahim", location: "Huddersfield HD1" },
-  { date: "2026-12-27", start: "11:30", end: "12:30", title: "Back to Basics", masjid: "ibrahim", location: "Huddersfield HD1" },
-  { date: "2026-12-27", start: "13:00", end: "16:00", title: "The Year Behind & Ahead (sisters 17-25)", masjid: "dewsbury", location: "Dewsbury WF13" },
-  { date: "2026-12-27", start: "17:00", end: "19:00", title: "Masjid Advice Line", masjid: "dewsbury", location: "Dewsbury WF13" },
-  { date: "2026-12-28", start: "19:00", end: "19:45", title: "Umdatul-Ahkaam", masjid: "rahmah", location: "Leeds LS7" },
-  { date: "2026-12-28", start: "19:15", end: "20:00", title: "Qur'anic Reminders", masjid: "ibc", location: "Bradford BD8" },
-  { date: "2026-12-29", start: "19:30", end: "20:15", title: "Important Lessons", masjid: "dewsbury", location: "Dewsbury WF13" },
-  { date: "2026-12-30", start: "19:00", end: "19:45", title: "Hold On Tight", masjid: "babul", location: "Wakefield WF2" },
-  { date: "2026-12-31", start: "10:00", end: "11:00", title: "Mini Mu'mineens", masjid: "rahmah", location: "Leeds LS7" },
-  { date: "2026-12-31", start: "14:00", end: "16:00", title: "Masjid Advice Line (sisters)", masjid: "dewsbury", location: "Dewsbury WF13" },
-  { date: "2026-12-31", start: "19:00", end: "19:45", title: "Beautiful Example", masjid: "muhammadi", location: "Bradford BD8" },
-  { date: "2027-01-01", start: "16:30", end: "18:00", title: "Youth Club", masjid: "jmah", location: "Halifax HX1" },
-  { date: "2027-01-01", start: "19:30", end: "20:15", title: "Fiqh", masjid: "online", location: "Zoom" },
-  { date: "2027-01-02", start: "19:00", end: "19:45", title: "Back to Basics", masjid: "quraish", location: "Leeds LS11" },
-  { date: "2027-01-03", start: "10:30", end: "11:30", title: "Arabic", masjid: "ibrahim", location: "Huddersfield HD1" },
-  { date: "2027-01-03", start: "11:30", end: "12:30", title: "Back to Basics", masjid: "ibrahim", location: "Huddersfield HD1" },
-  { date: "2027-01-03", start: "17:00", end: "19:00", title: "Masjid Advice Line", masjid: "dewsbury", location: "Dewsbury WF13" },
-  { date: "2027-01-04", start: "19:00", end: "19:45", title: "Umdatul-Ahkaam", masjid: "rahmah", location: "Leeds LS7" },
-  { date: "2027-01-04", start: "19:15", end: "20:00", title: "Qur'anic Reminders", masjid: "ibc", location: "Bradford BD8" },
-  { date: "2027-01-05", start: "19:30", end: "20:15", title: "Important Lessons", masjid: "dewsbury", location: "Dewsbury WF13" },
-  { date: "2027-01-07", start: "10:00", end: "11:00", title: "Mini Mu'mineens", masjid: "rahmah", location: "Leeds LS7" },
-  { date: "2027-01-07", start: "14:00", end: "16:00", title: "Masjid Advice Line (sisters)", masjid: "dewsbury", location: "Dewsbury WF13" },
-  { date: "2027-01-08", start: "16:30", end: "18:00", title: "Youth Club", masjid: "jmah", location: "Halifax HX1" },
-  { date: "2027-01-08", start: "19:30", end: "20:15", title: "Fiqh", masjid: "online", location: "Zoom" },
-  { date: "2027-01-09", start: "15:55", end: "16:40", title: "Know Your Deen (Maghrib)", masjid: "bd5", location: "Bradford BD5" },
-  { date: "2027-01-09", start: "19:00", end: "19:45", title: "Back to Basics", masjid: "quraish", location: "Leeds LS11" },
-  { date: "2027-01-10", start: "10:30", end: "11:30", title: "Arabic", masjid: "ibrahim", location: "Huddersfield HD1" },
-  { date: "2027-01-10", start: "11:30", end: "12:30", title: "Back to Basics", masjid: "ibrahim", location: "Huddersfield HD1" },
-  { date: "2027-01-10", start: "17:00", end: "19:00", title: "Masjid Advice Line", masjid: "dewsbury", location: "Dewsbury WF13" },
-  { date: "2027-01-11", start: "19:00", end: "19:45", title: "Umdatul-Ahkaam", masjid: "rahmah", location: "Leeds LS7" },
-  { date: "2027-01-11", start: "19:15", end: "20:00", title: "Qur'anic Reminders", masjid: "ibc", location: "Bradford BD8" },
-  { date: "2027-01-12", start: "19:30", end: "20:15", title: "Important Lessons", masjid: "dewsbury", location: "Dewsbury WF13" },
-  { date: "2027-01-14", start: "10:00", end: "11:00", title: "Mini Mu'mineens", masjid: "rahmah", location: "Leeds LS7" },
-  { date: "2027-01-14", start: "14:00", end: "16:00", title: "Masjid Advice Line (sisters)", masjid: "dewsbury", location: "Dewsbury WF13" },
-  { date: "2027-01-15", start: "16:30", end: "18:00", title: "Youth Club", masjid: "jmah", location: "Halifax HX1" },
-  { date: "2027-01-15", start: "19:30", end: "20:15", title: "Fiqh", masjid: "online", location: "Zoom" },
-  { date: "2027-01-16", start: "19:00", end: "19:45", title: "Back to Basics", masjid: "quraish", location: "Leeds LS11" },
-  { date: "2027-01-17", start: "10:30", end: "11:30", title: "Arabic", masjid: "ibrahim", location: "Huddersfield HD1" },
-  { date: "2027-01-17", start: "11:30", end: "12:30", title: "Back to Basics", masjid: "ibrahim", location: "Huddersfield HD1" },
-  { date: "2027-01-17", start: "17:00", end: "19:00", title: "Masjid Advice Line", masjid: "dewsbury", location: "Dewsbury WF13" },
-  { date: "2027-01-18", start: "19:00", end: "19:45", title: "Umdatul-Ahkaam", masjid: "rahmah", location: "Leeds LS7" },
-  { date: "2027-01-18", start: "19:15", end: "20:00", title: "Qur'anic Reminders", masjid: "ibc", location: "Bradford BD8" },
-  { date: "2027-01-19", start: "19:30", end: "20:15", title: "Important Lessons", masjid: "dewsbury", location: "Dewsbury WF13" },
-  { date: "2027-01-21", start: "10:00", end: "11:00", title: "Mini Mu'mineens", masjid: "rahmah", location: "Leeds LS7" },
-  { date: "2027-01-21", start: "14:00", end: "16:00", title: "Masjid Advice Line (sisters)", masjid: "dewsbury", location: "Dewsbury WF13" }
-];
+const ADDR = {
+  jmah:     "97 Hopwood Lane, Halifax HX1 4ET",
+  quraish:  "4 Waincliffe Drive, Beeston, Leeds LS11 8ET",
+  dewsbury: "Stoney Bank Street, Scout Hill, Dewsbury WF13 3RJ",
+  babul:    "Benjamin Street, Wakefield WF2 9AN",
+  ibrahim:  "62 Halifax Old Road, Birkby, Huddersfield HD1",
+  rahmah:   "6 Sheepscar Way, Leeds LS7 3JB",
+  ibc:      "1 City Road, Bradford BD8",
+  bd5:      "49 Hastings Street, Bradford BD5 9PQ",
+  muhammadi:"Lumb Lane, Bradford BD8 7RZ",
+  online:   ""
+};
 
-// Weeks start on Friday 18 Dec 2026; add more weeks here as new events are listed
+// Helper: one entry per date, so weeks can be left out individually
+function series(dates, start, end, o) {
+  return dates.map(d => ({ date: d, start, end, ...o }));
+}
+
+const EVENTS = [].concat(
+  series(["2026-12-18"], "16:30", "18:00", { title: "JMAH Friday Youth Club", speaker: "", masjid: "jmah",
+    desc: "Open to boys and girls. Boys and girls are split between the Masjid and UC3 (Unique Community Hub, Raven Street Centre, Halifax HX1 4NB), so check the weekly post for who is where.", src: "JMAH Halifax" }),
+  series(["2026-12-18"], "19:00", "19:45", { title: "The Dark Reality of Christmas: Consequences and Muslims' Responsibility", speaker: "Ustadh Rashed Al-Madani", masjid: "quraish",
+    desc: "After Salātul Ishā. Notice on the poster: wudhu facilities for sisters are currently limited.", src: "Masjid Al Quraish" }),
+  series(["2026-12-18"], "19:15", "20:00", { title: "Purification of the Soul Series, Part 10: Knowing the Soul", speaker: "Ustaadh Hussain Sattar", masjid: "dewsbury",
+    desc: "After Isha. The start time is approximate, so check the timetable.", src: "IslamDewsbury" }),
+  series(["2026-12-18", "2026-12-25", "2027-01-01", "2027-01-08", "2027-01-15"], "19:30", "20:15", { title: "Manhaj al-Sālikīn: Weekly Fiqh Class", speaker: "Ustadh Imraan Mollagee", masjid: "online",
+    desc: "Weekly class on Zoom every Friday. Break for Isha at 8:00pm, resuming 8:15pm. Ask the organisers for the Zoom link.", src: "Al-Farooq Education and Community Centre" }),
+  series(["2026-12-19"], "16:15", "17:00", { title: "Kids Fun Day (Boys)", speaker: "", masjid: "babul",
+    desc: "Bouncy castle, games, treats and Islamic quizzes. Free entry. Starts after Maghrib, so the time is approximate.", src: "Bab Ul Islam Wakefield" }),
+  series(["2026-12-20"], "16:15", "17:00", { title: "Kids Fun Day (Girls)", speaker: "", masjid: "babul",
+    desc: "Bouncy castle, games, treats and Islamic quizzes. Free entry. Starts after Maghrib, so the time is approximate.", src: "Bab Ul Islam Wakefield" }),
+  series(["2026-12-20", "2026-12-27", "2027-01-03", "2027-01-10", "2027-01-17"], "10:30", "11:30", { title: "Arabic Language Course", speaker: "Ustadh Rashed al-Madani", masjid: "ibrahim",
+    desc: "Free course for all. Ustadh Rashed is a graduate of the Islamic University of Madinah.", src: "Masjid Ibrahim Huddersfield" }),
+  series(["2026-12-20", "2026-12-27", "2027-01-03", "2027-01-10", "2027-01-17"], "11:30", "12:30", { title: "Back to Basics: Al-Usul al-Thalathah and Kitab at-Tawheed", speaker: "Ustadh Rashed al-Madani", masjid: "ibrahim",
+    desc: "Study of the Three Fundamental Principles and Kitab at-Tawheed, covering the pillars of Islam and iman.", src: "Masjid Ibrahim Huddersfield" }),
+  series(["2026-12-20", "2026-12-27", "2027-01-03", "2027-01-10", "2027-01-17"], "17:00", "19:00", { title: "Masjid Advice Line", speaker: "Imam Daniyal", masjid: "dewsbury",
+    desc: "By phone or WhatsApp, not in person: 07551 926771.", src: "IslamDewsbury" }),
+  series(["2026-12-20"], "18:45", "19:30", { title: "The Festive Dilemma: Where Does a Muslim Stand?", speaker: "Ustadh Obaidullah Bin Motiur Rahman", masjid: "jmah",
+    desc: "Open to brothers and sisters. Food will be served.", src: "JMAH Halifax" }),
+  series(["2026-12-20", "2027-01-02", "2027-01-09", "2027-01-16"], "19:00", "19:45", { title: "Back to Basics: Imam an-Nawawi's Forty Hadith", speaker: "Abdurraheem Bostan", masjid: "quraish",
+    desc: "Brothers and sisters welcome. Hadith 3: Islam is built upon five pillars.", src: "Masjid Al Quraish" }),
+  series(["2026-12-21"], "16:00", "16:45", { title: "Shahadah: The Root of Eman", speaker: "Imam Hussain Suleman", masjid: "bd5",
+    desc: "Part of the holiday series for kids and adults. After Maghrib.", src: "BD5 Masjid" }),
+  series(["2026-12-21", "2026-12-28", "2027-01-04", "2027-01-11", "2027-01-18"], "19:00", "19:45", { title: "'Umdatul-Ahkaam: A Foundational Guide to Fiqh Through Authentic Hadeeth", speaker: "Ustadh Hussain Sattar", masjid: "rahmah",
+    desc: "Weekly lessons every Monday from 7pm. Brothers and sisters welcome.", src: "Al-Rahmah Leeds" }),
+  series(["2026-12-21", "2026-12-28", "2027-01-04", "2027-01-11", "2027-01-18"], "19:15", "20:00", { title: "Qur'anic Reminders Series", speaker: "", masjid: "ibc",
+    desc: "Every Monday after Isha.", src: "Islam Bradford" }),
+  series(["2026-12-22"], "16:00", "16:45", { title: "Essentials of Tahara", speaker: "Imam Hussain Suleman", masjid: "bd5",
+    desc: "Part of the holiday series for kids and adults. After Maghrib.", src: "BD5 Masjid" }),
+  series(["2026-12-22", "2026-12-29", "2027-01-05", "2027-01-12", "2027-01-19"], "19:30", "20:15", { title: "Important Lessons for Every Muslim (Shaykh Abdul Azeez ibn Baaz)", speaker: "Ustaadh Daniyal Munir", masjid: "dewsbury",
+    desc: "Weekly every Tuesday after Isha. Ustaadh Daniyal is a graduate of the Islamic University of Madinah.", src: "IslamDewsbury" }),
+  series(["2026-12-23"], "16:00", "16:45", { title: "Fiqh of Salah and How to Pray", speaker: "Imam Hussain Suleman", masjid: "bd5",
+    desc: "Part of the holiday series for kids and adults. After Maghrib.", src: "BD5 Masjid" }),
+  series(["2026-12-24", "2026-12-31", "2027-01-07", "2027-01-14", "2027-01-21"], "10:00", "11:00", { title: "Mini Mu'mineens: Baby Play Group", speaker: "", masjid: "rahmah",
+    desc: "For mums and babies aged 0–3. A safe space to connect, socialise and learn together.", src: "Al-Rahmah Leeds" }),
+  series(["2026-12-24", "2026-12-31", "2027-01-07", "2027-01-14", "2027-01-21"], "14:00", "16:00", { title: "Masjid Advice Line (sisters)", speaker: "Apaa Ruxsana", masjid: "dewsbury",
+    desc: "For sisters only. By phone or WhatsApp: 07551 926771.", src: "IslamDewsbury" }),
+  series(["2026-12-25", "2027-01-01", "2027-01-08", "2027-01-15"], "16:30", "18:00", { title: "JMAH Friday Youth Club", speaker: "", masjid: "jmah",
+    desc: "Open to boys and girls. Boys and girls are split between the Masjid and UC3 (Unique Community Hub, Raven Street Centre, Halifax HX1 4NB), so check the weekly post for who is where.", src: "JMAH Halifax" }),
+  series(["2026-12-25"], "19:00", "19:45", { title: "Book of Zuhd", speaker: "Ustadh Hussain Sattar", masjid: "rahmah",
+    desc: "Monthly series on the last Friday of the month: inner purification, discipline and practical piety, from Ibn al-Mubarak's book.", src: "Al-Rahmah Leeds" }),
+  series(["2026-12-30"], "19:00", "19:45", { title: "Hold On Tight: Steadfast on the Sunnah in Times of Fitnah", speaker: "Shaykh ʿAbd al-Ḥaqq, Shaykh Zayn al-ʿĀbidīn and Shaykh ʿAbdullāh", masjid: "babul",
+    desc: "In Arabic with live English translation. Open to all, brothers and sisters.", src: "International Islamic College" }),
+  series(["2026-12-31"], "19:00", "19:45", { title: "The Beautiful Example: The Messenger ﷺ as a Husband", speaker: "Ustadh Abdur Raheem", masjid: "muhammadi",
+    desc: "Lecture 2 of a 6-part monthly series. After Isha. Open to brothers and sisters.", src: "Muhammadi Masjid" }),
+  series(["2026-12-27"], "13:00", "16:00", { title: "The Year Behind & Ahead", speaker: "Blossom", masjid: "dewsbury",
+    desc: "An afternoon of reflection, gratitude and intention for sisters aged 17–25. £10, refreshments provided, limited spaces.", src: "Blossom" }),
+  series(["2027-01-09"], "15:55", "16:40", { title: "Know Your Deen: Belief in the Last Day, To Our Final Abode", speaker: "Imam Hussain Suleman", masjid: "bd5",
+    desc: "Monthly lecture series on Aqeedah, held on the second Saturday of the month. Starts at Maghrib.", src: "BD5 Masjid Group" })
+);
+
+// Week starts: current week plus four weeks ahead
 const WEEK_STARTS = ["2026-12-18", "2026-12-25", "2027-01-01", "2027-01-08", "2027-01-15"];
 
 let weekIndex = 0;
@@ -166,16 +189,16 @@ Object.entries(MASJIDS).forEach(([key, m]) => {
   optsEl.appendChild(label);
 });
 
-document.getElementById("all").onclick = () => { selected.clear(); Object.keys(MASJIDS).forEach(k => selected.add(k)); syncBoxes(); render(); };
-document.getElementById("none").onclick = () => { selected.clear(); syncBoxes(); render(); };
-document.getElementById("prev").onclick = () => { if (weekIndex > 0) { weekIndex--; render(); } };
-document.getElementById("next").onclick = () => { if (weekIndex < WEEK_STARTS.length - 1) { weekIndex++; render(); } };
-
 function syncBoxes() {
   [...optsEl.querySelectorAll("input")].forEach((cb, i) => {
     cb.checked = selected.has(Object.keys(MASJIDS)[i]);
   });
 }
+
+document.getElementById("all").onclick = () => { selected.clear(); Object.keys(MASJIDS).forEach(k => selected.add(k)); syncBoxes(); render(); };
+document.getElementById("none").onclick = () => { selected.clear(); syncBoxes(); render(); };
+document.getElementById("prev").onclick = () => { if (weekIndex > 0) { weekIndex--; render(); } };
+document.getElementById("next").onclick = () => { if (weekIndex < WEEK_STARTS.length - 1) { weekIndex++; render(); } };
 
 function addDays(iso, n) {
   const d = new Date(iso + "T12:00:00Z");
@@ -186,6 +209,43 @@ function addDays(iso, n) {
 function fmt(iso, opts) {
   return new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", ...opts });
 }
+
+function mapsUrl(addr) {
+  return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(addr);
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function openDetail(e) {
+  const m = MASJIDS[e.masjid];
+  const addr = ADDR[e.masjid];
+  const dateText = fmt(e.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  let html = `<span class="tag" style="background:${m.color}">${esc(m.name)}</span>`;
+  html += `<h2>${esc(e.title)}</h2>`;
+  if (e.speaker) html += `<div class="sp">${esc(e.speaker)}</div>`;
+  html += `<div class="row2"><b>When</b><span>${esc(dateText)}<br>${e.start}–${e.end}</span></div>`;
+  if (addr) {
+    html += `<div class="row2"><b>Where</b><span>${esc(addr)}<br><a href="${mapsUrl(addr)}" target="_blank" rel="noopener">Open in Google Maps</a></span></div>`;
+  } else {
+    html += `<div class="row2"><b>Where</b><span>Online (Zoom)</span></div>`;
+  }
+  html += `<p>${esc(e.desc)}</p>`;
+  html += `<div class="src">Source: ${esc(e.src)}. Times may change, so check with the masjid before attending.</div>`;
+  document.getElementById("detail").innerHTML = html;
+  document.getElementById("overlay").classList.add("open");
+}
+
+function closeDetail() {
+  document.getElementById("overlay").classList.remove("open");
+}
+
+document.getElementById("closeBtn").onclick = closeDetail;
+document.getElementById("overlay").addEventListener("click", ev => {
+  if (ev.target.id === "overlay") closeDetail();
+});
+document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeDetail(); });
 
 function render() {
   const start = WEEK_STARTS[weekIndex];
@@ -220,9 +280,11 @@ function render() {
       row.className = "ev";
       row.innerHTML =
         `<div class="time">${e.start}–${e.end}</div>` +
-        `<div class="info"><span class="tag" style="background:${m.color}">${m.name}</span>` +
-        `<div class="title"></div><div class="meta">${e.location}</div></div>`;
-      row.querySelector(".title").textContent = e.title;
+        `<div class="info"><span class="tag" style="background:${m.color}">${esc(m.name)}</span>` +
+        `<div class="title">${esc(e.title)}</div>` +
+        (e.speaker ? `<div class="speaker">${esc(e.speaker)}</div>` : "") +
+        `</div>`;
+      row.addEventListener("click", () => openDetail(e));
       card.appendChild(row);
     });
     box.appendChild(card);
