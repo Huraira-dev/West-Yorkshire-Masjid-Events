@@ -48,6 +48,17 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
 .sheet p{font-size:13px;line-height:1.5;margin:12px 0 0;color:#1d2b2a}
 .sheet a{color:#2c5597;font-weight:700}
 .src{font-size:11px;color:#5b6b6a;margin-top:14px;border-top:1px solid #efe6cc;padding-top:10px}
+.mini{background:#fbf7ec;border-radius:10px;padding:8px 10px;margin-bottom:10px}
+.mini-head{text-align:center;font-size:12px;font-weight:700;letter-spacing:.12em;color:#0b3b35;text-transform:uppercase;margin-bottom:6px}
+.mini-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.mini-dow{font-size:10px;font-weight:700;color:#8a6b22;padding-bottom:2px}
+.mini-day{background:none;border:1px solid transparent;border-radius:6px;font-size:12px;padding:5px 0;color:#1d2b2a;cursor:pointer}
+.mini-day.inweek{background:#f0e2b6}
+.mini-day.today{border-color:#0b3b35;font-weight:800}
+.weekbar{gap:6px}
+.weekbar span{flex:1;text-align:center}
+.weekbar .tbtn{border-color:#fbf4e2;color:#fbf4e2}
+.dtoday{font-size:10px;font-weight:700;color:#fff;background:#0b3b35;border-radius:4px;padding:2px 6px;margin-left:auto;align-self:center}
 </style>
 </head>
 <body>
@@ -55,9 +66,12 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
   <div class="kick">WEST YORKSHIRE</div>
   <h1>Masjid Events</h1>
 
+  <div class="mini" id="mini"></div>
+
   <div class="weekbar">
     <button id="prev" type="button">&larr; Prev</button>
     <span id="weekLabel"></span>
+    <button id="today" class="tbtn" type="button">Today</button>
     <button id="next" type="button">Next &rarr;</button>
   </div>
 
@@ -67,6 +81,7 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
       <div>
         <button id="all" type="button">All</button>
         <button id="none" type="button">None</button>
+        <button id="def" type="button">Default</button>
       </div>
     </div>
     <div class="opts" id="opts"></div>
@@ -183,20 +198,55 @@ const EVENTS = [].concat(
     desc: "Part of the Winter Conference 2026, after Salatul Dhuhr. Brothers and sisters welcome; food and refreshments served.", src: "Muhammadi Masjid" })
 );
 
-// Week starts: current week plus four weeks ahead
-const WEEK_STARTS = ["2026-12-18", "2026-12-25", "2027-01-01", "2027-01-08", "2027-01-15"];
+// Settings: masjids shown by default. Change to e.g. ["bd5"] to start with one masjid.
+const DEFAULT_MASJIDS = Object.keys(MASJIDS);
+const STORE_KEY = "wy-masjid-filter-v1";
 
-let weekIndex = 0;
-const selected = new Set(Object.keys(MASJIDS));
+function loadSelected() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY));
+    if (Array.isArray(saved)) return new Set(saved.filter(k => MASJIDS[k]));
+  } catch (e) {}
+  return new Set(DEFAULT_MASJIDS);
+}
+
+function saveSelected() {
+  try { localStorage.setItem(STORE_KEY, JSON.stringify([...selected])); } catch (e) {}
+}
+
+const selected = loadSelected();
+
+function addDays(iso, n) {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+function fmt(iso, opts) {
+  return new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", ...opts });
+}
+
+function todayIso() {
+  return new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
+}
+
+// Monday of the week containing the given date (weeks run Monday to Sunday)
+function mondayOf(iso) {
+  const dow = new Date(iso + "T12:00:00Z").getUTCDay();
+  return addDays(iso, -((dow + 6) % 7));
+}
+
+let weekStart = mondayOf(todayIso());
 
 const optsEl = document.getElementById("opts");
 Object.entries(MASJIDS).forEach(([key, m]) => {
   const label = document.createElement("label");
   const cb = document.createElement("input");
   cb.type = "checkbox";
-  cb.checked = true;
+  cb.checked = selected.has(key);
   cb.addEventListener("change", () => {
     cb.checked ? selected.add(key) : selected.delete(key);
+    saveSelected();
     render();
   });
   label.append(cb, document.createTextNode(m.name));
@@ -209,20 +259,27 @@ function syncBoxes() {
   });
 }
 
-document.getElementById("all").onclick = () => { selected.clear(); Object.keys(MASJIDS).forEach(k => selected.add(k)); syncBoxes(); render(); };
-document.getElementById("none").onclick = () => { selected.clear(); syncBoxes(); render(); };
-document.getElementById("prev").onclick = () => { if (weekIndex > 0) { weekIndex--; render(); } };
-document.getElementById("next").onclick = () => { if (weekIndex < WEEK_STARTS.length - 1) { weekIndex++; render(); } };
-
-function addDays(iso, n) {
-  const d = new Date(iso + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
+function setSelection(keys) {
+  selected.clear();
+  keys.forEach(k => selected.add(k));
+  saveSelected();
+  syncBoxes();
+  render();
 }
 
-function fmt(iso, opts) {
-  return new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", ...opts });
-}
+document.getElementById("all").onclick = () => setSelection(Object.keys(MASJIDS));
+document.getElementById("none").onclick = () => setSelection([]);
+document.getElementById("def").onclick = () => setSelection(DEFAULT_MASJIDS);
+document.getElementById("prev").onclick = () => { weekStart = addDays(weekStart, -7); render(); };
+document.getElementById("next").onclick = () => { weekStart = addDays(weekStart, 7); render(); };
+document.getElementById("today").onclick = () => { weekStart = mondayOf(todayIso()); render(); };
+
+document.getElementById("mini").addEventListener("click", ev => {
+  const b = ev.target.closest("button[data-iso]");
+  if (!b) return;
+  weekStart = mondayOf(b.dataset.iso);
+  render();
+});
 
 function t12(hhmm) {
   let [h, m] = hhmm.split(":").map(Number);
@@ -268,15 +325,40 @@ document.getElementById("overlay").addEventListener("click", ev => {
 });
 document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeDetail(); });
 
+// Small month grid: today ringed, the week in view shaded
+function renderMini() {
+  const today = todayIso();
+  const thu = addDays(weekStart, 3); // Thursday decides which month is shown
+  const [y, m] = thu.split("-").map(Number);
+  const mm = String(m).padStart(2, "0");
+  const first = `${y}-${mm}-01`;
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const lead = (new Date(first + "T12:00:00Z").getUTCDay() + 6) % 7;
+  const weekDays = [...Array(7)].map((_, i) => addDays(weekStart, i));
+
+  let html = `<div class="mini-head">${fmt(first, { month: "long", year: "numeric" })}</div><div class="mini-grid">`;
+  ["M", "T", "W", "T", "F", "S", "S"].forEach(l => { html += `<div class="mini-dow">${l}</div>`; });
+  for (let i = 0; i < lead; i++) html += `<div></div>`;
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${y}-${mm}-${String(d).padStart(2, "0")}`;
+    const cls = ["mini-day"];
+    if (weekDays.includes(iso)) cls.push("inweek");
+    if (iso === today) cls.push("today");
+    html += `<button type="button" class="${cls.join(" ")}" data-iso="${iso}">${d}</button>`;
+  }
+  html += `</div>`;
+  document.getElementById("mini").innerHTML = html;
+}
+
 function render() {
-  const start = WEEK_STARTS[weekIndex];
-  const days = [...Array(7)].map((_, i) => addDays(start, i));
+  const today = todayIso();
+  const days = [...Array(7)].map((_, i) => addDays(weekStart, i));
   const end = days[6];
 
   document.getElementById("weekLabel").textContent =
-    fmt(start, { day: "numeric", month: "short" }) + " – " + fmt(end, { day: "numeric", month: "short" });
-  document.getElementById("prev").disabled = weekIndex === 0;
-  document.getElementById("next").disabled = weekIndex === WEEK_STARTS.length - 1;
+    fmt(weekStart, { day: "numeric", month: "short" }) + " – " + fmt(end, { day: "numeric", month: "short" });
+
+  renderMini();
 
   const box = document.getElementById("days");
   box.innerHTML = "";
@@ -293,7 +375,8 @@ function render() {
     card.className = "day";
     card.innerHTML =
       `<div class="dh"><span class="dd">${fmt(day, { weekday: "long" })}</span>` +
-      `<span class="dw">${fmt(day, { day: "numeric", month: "short" })}</span></div>`;
+      `<span class="dw">${fmt(day, { day: "numeric", month: "short" })}</span>` +
+      (day === today ? `<span class="dtoday">Today</span>` : "") + `</div>`;
 
     items.forEach(e => {
       const m = MASJIDS[e.masjid];
@@ -312,7 +395,9 @@ function render() {
   });
 
   if (shown === 0) {
-    const msg = selected.size === 0 ? "No masjids selected. Tick a masjid above to see its events." : "No events this week for the selected masjids.";
+    const msg = selected.size === 0
+      ? "No masjids selected. Tick a masjid above to see its events."
+      : "No events listed for this week.";
     box.innerHTML = `<div class="empty">${msg}</div>`;
   }
 }
