@@ -90,7 +90,7 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
   <div class="kick" id="kick">WEST YORKSHIRE</div>
   <h1>Masjid Events</h1>
 
-  <div style="text-align:center;margin:6px 0"><button id="notifyBtn" type="button" class="region-btn" style="text-decoration:underline">Get notifications</button></div>
+  <div style="text-align:center;margin:6px 0"><button id="notifyBtn" type="button" class="region-btn" style="text-decoration:underline">Get notifications</button><div id="notifyStatus" style="font-size:12px;margin-top:4px;opacity:.85"></div></div>
 
   <div class="mini" id="mini"></div>
 
@@ -143,10 +143,26 @@ function writeStore(key, value) {
 const favourites = new Set((Array.isArray(readStore(FAV_KEY)) ? readStore(FAV_KEY) : []).filter(k => MASJIDS[k]));
 const selected = new Set(favourites.size ? [...favourites] : DEFAULT_MASJIDS);
 
+function setNotifyStatus(msg) {
+  document.getElementById("notifyStatus").textContent = msg;
+}
+const notifySupported = ("Notification" in window) && ("PushManager" in window) && ("serviceWorker" in navigator);
+if (!notifySupported) {
+  setNotifyStatus("Notifications need the app opened from the Home Screen icon on iPhone.");
+}
 document.getElementById("notifyBtn").onclick = () => {
+  if (!notifySupported) { setNotifyStatus("Not supported here. Open the Home Screen icon first."); return; }
   window.OneSignalDeferred = window.OneSignalDeferred || [];
   OneSignalDeferred.push(async function (OneSignal) {
-    await OneSignal.Notifications.requestPermission();
+    try {
+      if (OneSignal.User.PushSubscription.optedIn) { setNotifyStatus("Subscribed."); return; }
+      await OneSignal.Notifications.requestPermission();
+      setNotifyStatus(OneSignal.User.PushSubscription.optedIn
+        ? "Subscribed."
+        : "Not subscribed. Permission: " + Notification.permission);
+    } catch (e) {
+      setNotifyStatus("Error: " + e.message);
+    }
   });
 };
 
