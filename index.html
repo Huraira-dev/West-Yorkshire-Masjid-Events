@@ -13,7 +13,11 @@
 <script>
 window.OneSignalDeferred = window.OneSignalDeferred || [];
 OneSignalDeferred.push(async function (OneSignal) {
-  await OneSignal.init({ appId: "16316e3d-6740-44ed-a56a-5bf1369b3779" });
+  await OneSignal.init({
+    appId: "16316e3d-6740-44ed-a56a-5bf1369b3779",
+    serviceWorkerPath: "West-Yorkshire-Masjid-Events/OneSignalSDKWorker.js",
+    serviceWorkerParam: { scope: "/West-Yorkshire-Masjid-Events/" }
+  });
 });
 </script>
 <style>
@@ -79,6 +83,7 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
 .opts label{position:relative}
 .star{background:none;border:none;color:#8a6b22;font-size:12px;line-height:1;padding:0 2px;margin-left:auto;cursor:pointer;opacity:.35}
 .filters-head button{font-size:10px}
+.day.today-card{outline:2px solid #e2bd62;outline-offset:3px;border-radius:12px}
 .region-btn{background:none;border:0;padding:0;font:inherit;letter-spacing:inherit;color:inherit;cursor:pointer}
 .region-menu{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .region-menu[hidden]{display:none}
@@ -400,7 +405,7 @@ function render() {
     shown += items.length;
 
     const card = document.createElement("div");
-    card.className = "day";
+    card.className = "day" + (day === today ? " today-card" : "");
     card.innerHTML =
       `<div class="dh"><span class="dd">${fmt(day, { weekday: "long" })}</span>` +
       `<span class="dw">${fmt(day, { day: "numeric", month: "short" })}</span>` +
