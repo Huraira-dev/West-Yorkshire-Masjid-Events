@@ -40,7 +40,12 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
 .dh{padding:8px 12px;border-bottom:2px solid #e2bd62;display:flex;align-items:baseline;gap:8px}
 .dd{font-size:20px;font-weight:800;color:#0b3b35}
 .dw{font-size:10px;font-weight:700;letter-spacing:.14em;color:#8a6b22;text-transform:uppercase}
-.ev{display:flex;gap:10px;padding:8px 12px;border-top:1px solid #efe6cc;cursor:pointer}
+.ev{display:flex;gap:10px;padding:8px 12px;border-top:1px solid #efe6cc;cursor:pointer;position:relative}
+.bell{position:absolute;top:6px;right:6px;background:none;border:none;font-size:13px;opacity:.3;cursor:pointer;padding:2px 4px;line-height:1}
+.bell.on{opacity:1}
+.rem-pop{position:fixed;left:50%;bottom:20px;transform:translate(-50%,20px);background:#0b3b35;color:#fbf7ec;border-radius:10px;padding:8px 12px;font-size:13px;display:flex;gap:10px;align-items:center;opacity:0;pointer-events:none;transition:all .2s;z-index:20;max-width:92vw}
+.rem-pop.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.pop-btn{background:#e2bd62;border:none;color:#0b3b35;border-radius:6px;padding:4px 10px;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit}
 .ev:hover{background:#f4eedb}
 .ev:first-of-type{border-top:none}
 .time{width:74px;flex:none;font-size:12px;font-weight:700;color:#0b3b35;padding-top:1px}
@@ -98,7 +103,7 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
   <div class="kick" id="kick">WEST YORKSHIRE</div>
   <h1>Masjid Events</h1>
 
-  <div style="text-align:center;margin:6px 0"><button id="notifyBtn" type="button" class="region-btn" style="text-decoration:underline">Get notifications</button><div id="notifyStatus" style="font-size:12px;margin-top:4px;opacity:.85"></div></div>
+  <div style="text-align:center;margin:6px 0"><button id="notifyBtn" type="button" class="region-btn" style="text-decoration:underline">Download the app</button><div id="notifyStatus" style="font-size:12px;margin-top:4px;opacity:.85"></div></div>
 
   <div class="mini" id="mini"></div>
 
@@ -120,6 +125,7 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
   <div class="disc">Compiled by an individual from masjid calendars and WhatsApp announcements. Errors are possible, and events may be updated or cancelled by the masjids at any time. Please check with each masjid before attending.</div>
 </div>
 
+<div class="rem-pop" id="remPop"></div>
 <div class="overlay" id="overlay">
   <div class="sheet" id="sheet">
     <button class="close" id="closeBtn" type="button" aria-label="Close">&times;</button>
@@ -151,28 +157,114 @@ function writeStore(key, value) {
 const favourites = new Set((Array.isArray(readStore(FAV_KEY)) ? readStore(FAV_KEY) : []).filter(k => MASJIDS[k]));
 const selected = new Set(favourites.size ? [...favourites] : DEFAULT_MASJIDS);
 
-function setNotifyStatus(msg) {
-  document.getElementById("notifyStatus").textContent = msg;
+// Status line: amber = pending (install or permission), green = reminders on
+function setNotifyStatus(msg, kind) {
+  const el = document.getElementById("notifyStatus");
+  el.textContent = msg;
+  el.style.color = kind === "ok" ? "#2f7d4f" : kind === "pending" ? "#b7791f" : "";
+  el.style.fontWeight = kind ? "700" : "";
 }
 const notifySupported = ("Notification" in window) && ("PushManager" in window) && ("serviceWorker" in navigator);
-if (!notifySupported) {
-  setNotifyStatus("Notifications need the app opened from the Home Screen icon on iPhone.");
+const isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+const needsInstall = isIOS && !isStandalone; // iPhone only allows notifications from the Home Screen app
+const INSTALL_TEXT = "Add the app to your Home Screen to get reminders: tap Share, then Add to Home Screen, then open the new icon.";
+let reminderTags = {}; // this device's OneSignal tags (ev_ and m_ keys), loaded from OneSignal
+
+function refreshNotifyStatus() {
+  const btn = document.getElementById("notifyBtn");
+  if (needsInstall) {
+    setNotifyStatus("Download the app to get reminders", "pending");
+    btn.textContent = "Download the app";
+    return;
+  }
+  if (!notifySupported) { setNotifyStatus("Notifications aren't available in this browser.", "pending"); return; }
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  OneSignalDeferred.push(async function (OneSignal) {
+    const on = OneSignal.User.PushSubscription.optedIn;
+    try { reminderTags = (await OneSignal.User.getTags()) || {}; } catch (err) {}
+    setNotifyStatus(on ? "Reminders on" : "Pending notifications permission", on ? "ok" : "pending");
+    btn.textContent = "Turn on notifications";
+    btn.style.display = on ? "none" : "";
+    paintBells();
+  });
 }
+
 document.getElementById("notifyBtn").onclick = () => {
-  if (!notifySupported) { setNotifyStatus("Not supported here. Open the Home Screen icon first."); return; }
+  if (needsInstall) { setNotifyStatus(INSTALL_TEXT, "pending"); return; }
+  if (!notifySupported) { setNotifyStatus("Not supported in this browser.", "pending"); return; }
   window.OneSignalDeferred = window.OneSignalDeferred || [];
   OneSignalDeferred.push(async function (OneSignal) {
     try {
-      if (OneSignal.User.PushSubscription.optedIn) { setNotifyStatus("Subscribed."); return; }
-      await OneSignal.Notifications.requestPermission();
-      setNotifyStatus(OneSignal.User.PushSubscription.optedIn
-        ? "Subscribed."
-        : "Not subscribed. Permission: " + Notification.permission);
+      if (!OneSignal.User.PushSubscription.optedIn) await OneSignal.Notifications.requestPermission();
     } catch (e) {
-      setNotifyStatus("Error: " + e.message);
+      setNotifyStatus("Error: " + e.message, "pending");
+      return;
     }
+    refreshNotifyStatus();
   });
 };
+
+refreshNotifyStatus();
+
+// Bell on each event card: turns that event's reminder on or off
+function paintBells() {
+  document.querySelectorAll(".bell").forEach(b => b.classList.toggle("on", !!reminderTags[b.dataset.tag]));
+}
+let popTimer = null;
+function showPop(html, withButton) {
+  const pop = document.getElementById("remPop");
+  pop.innerHTML = html;
+  pop.classList.add("show");
+  clearTimeout(popTimer);
+  popTimer = setTimeout(() => pop.classList.remove("show"), 6000);
+  return pop;
+}
+function showMasjidPop(e) {
+  const mt = masjidTag(e);
+  const name = MASJIDS[e.masjid].name;
+  const pop = showPop(`<span>Remind me about all ${esc(name)} events</span><button type="button" class="pop-btn">${reminderTags[mt] ? "On ✓" : "Turn on"}</button>`);
+  pop.querySelector(".pop-btn").onclick = () => toggleMasjid(e);
+}
+function toggleMasjid(e) {
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  OneSignalDeferred.push(async function (OneSignal) {
+    const mt = masjidTag(e);
+    try {
+      if (reminderTags[mt]) { await OneSignal.User.removeTag(mt); delete reminderTags[mt]; }
+      else { await OneSignal.User.addTag(mt, "1"); reminderTags[mt] = "1"; }
+    } catch (err) {}
+    showMasjidPop(e);
+  });
+}
+function toggleEventBell(e, bell) {
+  if (needsInstall) { showPop(esc(INSTALL_TEXT)); return; }
+  if (!notifySupported) { showPop("Reminders aren't available in this browser."); return; }
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  OneSignalDeferred.push(async function (OneSignal) {
+    try {
+      if (!OneSignal.User.PushSubscription.optedIn) {
+        await OneSignal.Notifications.requestPermission();
+        if (!OneSignal.User.PushSubscription.optedIn) { refreshNotifyStatus(); return; }
+      }
+      const tag = bell.dataset.tag;
+      if (reminderTags[tag]) {
+        await OneSignal.User.removeTag(tag);
+        delete reminderTags[tag];
+        paintBells();
+        document.getElementById("remPop").classList.remove("show");
+      } else {
+        await OneSignal.User.addTag(tag, "1");
+        reminderTags[tag] = "1";
+        paintBells();
+        showMasjidPop(e);
+      }
+      refreshNotifyStatus();
+    } catch (err) {
+      showPop("Error: " + esc(err.message));
+    }
+  });
+}
 
 // Regions: West Yorkshire is built in; Leicester (and any others) come from events.json, written by the calendar script
 let region = "West Yorkshire";
@@ -474,6 +566,14 @@ function render() {
         `<div class="title">${esc(e.title)}</div>` +
         (e.speaker ? `<div class="speaker">${esc(e.speaker)}</div>` : "") +
         `</div>`;
+      const bell = document.createElement("button");
+      bell.type = "button";
+      bell.className = "bell" + (reminderTags[eventTag(e)] ? " on" : "");
+      bell.textContent = "🔔";
+      bell.setAttribute("aria-label", "Remind me");
+      bell.dataset.tag = eventTag(e);
+      bell.addEventListener("click", ev => { ev.stopPropagation(); toggleEventBell(e, bell); });
+      row.appendChild(bell);
       row.addEventListener("click", () => openDetail(e));
       card.appendChild(row);
     });
