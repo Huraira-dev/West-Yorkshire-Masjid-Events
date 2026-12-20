@@ -10,9 +10,20 @@ FEEDS = [
     ("West Yorkshire", "5db8d444fa7a6ddc12d39d2930b8aad110ef1692312cb30cb7d7a80616e5aab9@group.calendar.google.com"),
     ("Leicester", "5ojcr1mks5c4q1li0j3litopfs@group.calendar.google.com"),
 ]
-WY_MASJIDS = {"JMAH", "Quraish", "IslamDewsbury", "Bab Ul Islam", "BUI", "Ibrahim", "Al-Rahmah",
-              "IB Centre", "BD5", "Muhammadi", "Online", "Iman"}
-ALIAS = {"BUI": "Bab Ul Islam"}
+# West Yorkshire calendar names -> (page key, display name, colour)
+WY_MAP = {
+    "JMAH": ("jmah", "JMAH Halifax", "#1d7a6e"),
+    "Quraish": ("quraish", "Quraish (Leeds)", "#2c5597"),
+    "IslamDewsbury": ("dewsbury", "IslamDewsbury", "#8a4b12"),
+    "Bab Ul Islam": ("babul", "Bab Ul Islam (Wakefield)", "#a3253b"),
+    "Ibrahim": ("ibrahim", "Ibrahim (Huddersfield)", "#7b2d8e"),
+    "Al-Rahmah": ("rahmah", "Al-Rahmah (Leeds)", "#2e7d32"),
+    "IB Centre": ("ibc", "IB Centre (Bradford)", "#c2410c"),
+    "BD5": ("bd5", "BD5 Masjid (Bradford)", "#4a5568"),
+    "Muhammadi": ("muhammadi", "Muhammadi (Bradford)", "#9d174d"),
+    "Online": ("online", "Online", "#0e7490"),
+}
+# Titles containing these words are left off the page
 EXCLUDE = ["conference", "fajr", "winter challenge", "samā", "sama'", "intensive", "dawrah", "journey to the hereafter"]
 PALETTE = ["#1d7a6e", "#2c5597", "#8a4b12", "#a3253b", "#7b2d8e", "#2e7d32", "#c2410c", "#4a5568",
            "#9d174d", "#0e7490", "#6d28d9", "#b45309"]
@@ -27,7 +38,7 @@ def fetch(cal_id):
 def main():
     today = datetime.datetime.now(LON).date()
     start = datetime.datetime.combine(today - datetime.timedelta(days=7), datetime.time(0), LON)
-    end = datetime.datetime.combine(today + datetime.timedelta(days=60), datetime.time(0), LON)
+    end = datetime.datetime.combine(today + datetime.timedelta(days=90), datetime.time(0), LON)
     colors, out, seen = {}, [], set()
 
     for region, cal_id in FEEDS:
@@ -46,13 +57,18 @@ def main():
             topic, rest = (summary.split("🕌", 1) + [""])[:2]
             masjid = re.split(r"⏰|📍|👤", rest)[0].strip()
             speaker = rest.split("👤", 1)[1].strip() if "👤" in rest else ""
-            if region == "West Yorkshire" and masjid not in WY_MASJIDS:
-                continue
-            masjid = ALIAS.get(masjid, masjid)
-            slug = re.sub(r"[^a-z0-9]+", "-", masjid.lower()).strip("-")
-            key = region + "/" + slug
-            if key not in colors:
-                colors[key] = PALETTE[len(colors) % len(PALETTE)]
+
+            if region == "West Yorkshire":
+                if masjid not in WY_MAP:
+                    continue
+                key, name, color = WY_MAP[masjid]
+            else:
+                slug = re.sub(r"[^a-z0-9]+", "-", masjid.lower()).strip("-")
+                key = region + "/" + slug
+                name = masjid
+                if key not in colors:
+                    colors[key] = PALETTE[len(colors) % len(PALETTE)]
+                color = colors[key]
 
             desc = str(comp.get("DESCRIPTION", ""))
             src_m = re.search(r"Source:\s*(.+?)(?:\s[–-]\s|\n|$)", desc)
@@ -61,16 +77,15 @@ def main():
             body = re.sub(r"https?://\S+", "", body)
             body = re.sub(r"\s+", " ", body).strip()[:400]
 
-            title = topic.strip()
             date = s_l.date().isoformat()
-            ident = (key, date, s_l.strftime("%H:%M"), title)
+            ident = (key, date, s_l.strftime("%H:%M"), topic.strip())
             if ident in seen:
                 continue
             seen.add(ident)
             out.append({
-                "key": key, "region": region, "masjid": masjid, "color": colors[key],
+                "key": key, "region": region, "masjid": name, "color": color,
                 "date": date, "start": s_l.strftime("%H:%M"), "end": e_l.strftime("%H:%M"),
-                "title": title, "speaker": speaker,
+                "title": topic.strip(), "speaker": speaker,
                 "location": str(comp.get("LOCATION", "") or ""), "desc": body, "src": src,
             })
 

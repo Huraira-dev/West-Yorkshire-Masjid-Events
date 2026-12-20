@@ -106,119 +106,9 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
 </div>
 
 <script>
-let MASJIDS = {
-  jmah:     { name: "JMAH Halifax",              color: "#1d7a6e" },
-  quraish:  { name: "Quraish (Leeds)",           color: "#2c5597" },
-  dewsbury: { name: "IslamDewsbury",             color: "#8a4b12" },
-  babul:    { name: "Bab Ul Islam (Wakefield)",  color: "#a3253b" },
-  ibrahim:  { name: "Ibrahim (Huddersfield)",    color: "#7b2d8e" },
-  rahmah:   { name: "Al-Rahmah (Leeds)",         color: "#2e7d32" },
-  ibc:      { name: "IB Centre (Bradford)",      color: "#c2410c" },
-  bd5:      { name: "BD5 Masjid (Bradford)",     color: "#4a5568" },
-  muhammadi:{ name: "Muhammadi (Bradford)",      color: "#9d174d" },
-  online:   { name: "Online",                    color: "#0e7490" }
-};
+const ADDR = {};
 
-const ADDR = {
-  jmah:     "97 Hopwood Lane, Halifax HX1 4ET",
-  quraish:  "4 Waincliffe Drive, Beeston, Leeds LS11 8ET",
-  dewsbury: "Stoney Bank Street, Scout Hill, Dewsbury WF13 3RJ",
-  babul:    "Benjamin Street, Wakefield WF2 9AN",
-  ibrahim:  "62 Halifax Old Road, Birkby, Huddersfield HD1",
-  rahmah:   "6 Sheepscar Way, Leeds LS7 3JB",
-  ibc:      "1 City Road, Bradford BD8",
-  bd5:      "49 Hastings Street, Bradford BD5 9PQ",
-  muhammadi:"Lumb Lane, Bradford BD8 7RZ",
-  online:   ""
-};
-
-// Helper: one entry per date, so weeks can be left out individually
-function series(dates, start, end, o) {
-  return dates.map(d => ({ date: d, start, end, ...o }));
-}
-
-let EVENTS = [].concat(
-  series(["2026-12-18"], "16:30", "18:00", { title: "JMAH Friday Youth Club", speaker: "", masjid: "jmah",
-    desc: "Open to boys and girls. Boys and girls are split between the Masjid and UC3 (Unique Community Hub, Raven Street Centre, Halifax HX1 4NB), so check the weekly post for who is where.", src: "JMAH Halifax" }),
-  series(["2026-12-18"], "19:00", "19:45", { title: "The Dark Reality of Christmas: Consequences and Muslims' Responsibility", speaker: "Ustadh Rashed Al-Madani", masjid: "quraish",
-    desc: "After Salātul Ishā. Notice on the poster: wudhu facilities for sisters are currently limited.", src: "Masjid Al Quraish" }),
-  series(["2026-12-18"], "19:15", "20:00", { title: "Purification of the Soul Series, Part 10: Knowing the Soul", speaker: "Ustaadh Hussain Sattar", masjid: "dewsbury",
-    desc: "After Isha. The start time is approximate, so check the timetable.", src: "IslamDewsbury" }),
-  series(["2026-12-18", "2026-12-25", "2027-01-01", "2027-01-08", "2027-01-15"], "19:30", "20:15", { title: "Manhaj al-Sālikīn: Weekly Fiqh Class", speaker: "Ustadh Imraan Mollagee", masjid: "online",
-    desc: "Weekly class on Zoom every Friday. Break for Isha at 8:00pm, resuming 8:15pm. Ask the organisers for the Zoom link.", src: "Al-Farooq Education and Community Centre" }),
-  series(["2026-12-19"], "16:15", "17:00", { title: "Kids Fun Day (Boys)", speaker: "", masjid: "babul",
-    desc: "Bouncy castle, games, treats and Islamic quizzes. Free entry. Starts after Maghrib, so the time is approximate.", src: "Bab Ul Islam Wakefield" }),
-  series(["2026-12-20"], "16:15", "17:00", { title: "Kids Fun Day (Girls)", speaker: "", masjid: "babul",
-    desc: "Bouncy castle, games, treats and Islamic quizzes. Free entry. Starts after Maghrib, so the time is approximate.", src: "Bab Ul Islam Wakefield" }),
-  series(["2026-12-20", "2026-12-27", "2027-01-03", "2027-01-10", "2027-01-17"], "10:30", "11:30", { title: "Arabic Language Course", speaker: "Ustadh Rashed al-Madani", masjid: "ibrahim",
-    desc: "Free course for all. Ustadh Rashed is a graduate of the Islamic University of Madinah.", src: "Masjid Ibrahim Huddersfield" }),
-  series(["2026-12-20", "2026-12-27", "2027-01-03", "2027-01-10", "2027-01-17"], "11:30", "12:30", { title: "Back to Basics: Al-Usul al-Thalathah and Kitab at-Tawheed", speaker: "Ustadh Rashed al-Madani", masjid: "ibrahim",
-    desc: "Study of the Three Fundamental Principles and Kitab at-Tawheed, covering the pillars of Islam and iman.", src: "Masjid Ibrahim Huddersfield" }),
-  series(["2026-12-20", "2026-12-27", "2027-01-03", "2027-01-10", "2027-01-17"], "17:00", "19:00", { title: "Masjid Advice Line", speaker: "Imam Daniyal", masjid: "dewsbury",
-    desc: "By phone or WhatsApp, not in person: 07551 926771.", src: "IslamDewsbury" }),
-  series(["2026-12-20"], "18:45", "19:30", { title: "The Festive Dilemma: Where Does a Muslim Stand?", speaker: "Ustadh Obaidullah Bin Motiur Rahman", masjid: "jmah",
-    desc: "Open to brothers and sisters. Food will be served.", src: "JMAH Halifax" }),
-  series(["2026-12-20", "2027-01-02", "2027-01-09", "2027-01-16"], "19:00", "19:45", { title: "Back to Basics: Imam an-Nawawi's Forty Hadith", speaker: "Abdurraheem Bostan", masjid: "quraish",
-    desc: "Brothers and sisters welcome. Hadith 3: Islam is built upon five pillars.", src: "Masjid Al Quraish" }),
-  series(["2026-12-21"], "16:00", "16:45", { title: "Shahadah: The Root of Eman", speaker: "Imam Hussain Suleman", masjid: "bd5",
-    desc: "Part of the holiday series for kids and adults. After Maghrib.", src: "BD5 Masjid" }),
-  series(["2026-12-21", "2026-12-28", "2027-01-04", "2027-01-11", "2027-01-18"], "19:00", "19:45", { title: "'Umdatul-Ahkaam: A Foundational Guide to Fiqh Through Authentic Hadeeth", speaker: "Ustadh Hussain Sattar", masjid: "rahmah",
-    desc: "Weekly lessons every Monday from 7pm. Brothers and sisters welcome.", src: "Al-Rahmah Leeds" }),
-  series(["2026-12-21", "2026-12-28", "2027-01-04", "2027-01-11", "2027-01-18"], "19:15", "20:00", { title: "Qur'anic Reminders Series", speaker: "", masjid: "ibc",
-    desc: "Every Monday after Isha.", src: "Islam Bradford" }),
-  series(["2026-12-22"], "16:00", "16:45", { title: "Essentials of Tahara", speaker: "Imam Hussain Suleman", masjid: "bd5",
-    desc: "Part of the holiday series for kids and adults. After Maghrib.", src: "BD5 Masjid" }),
-  series(["2026-12-22", "2026-12-29", "2027-01-05", "2027-01-12", "2027-01-19"], "19:30", "20:15", { title: "Important Lessons for Every Muslim (Shaykh Abdul Azeez ibn Baaz)", speaker: "Ustaadh Daniyal Munir", masjid: "dewsbury",
-    desc: "Weekly every Tuesday after Isha. Ustaadh Daniyal is a graduate of the Islamic University of Madinah.", src: "IslamDewsbury" }),
-  series(["2026-12-23"], "16:00", "16:45", { title: "Fiqh of Salah and How to Pray", speaker: "Imam Hussain Suleman", masjid: "bd5",
-    desc: "Part of the holiday series for kids and adults. After Maghrib.", src: "BD5 Masjid" }),
-  series(["2026-12-24", "2026-12-31", "2027-01-07", "2027-01-14", "2027-01-21"], "10:00", "11:00", { title: "Mini Mu'mineens: Baby Play Group", speaker: "", masjid: "rahmah",
-    desc: "For mums and babies aged 0–3. A safe space to connect, socialise and learn together.", src: "Al-Rahmah Leeds" }),
-  series(["2026-12-24", "2026-12-31", "2027-01-07", "2027-01-14", "2027-01-21"], "14:00", "16:00", { title: "Masjid Advice Line (sisters)", speaker: "Apaa Ruxsana", masjid: "dewsbury",
-    desc: "For sisters only. By phone or WhatsApp: 07551 926771.", src: "IslamDewsbury" }),
-  series(["2026-12-25", "2027-01-01", "2027-01-08", "2027-01-15"], "16:30", "18:00", { title: "JMAH Friday Youth Club", speaker: "", masjid: "jmah",
-    desc: "Open to boys and girls. Boys and girls are split between the Masjid and UC3 (Unique Community Hub, Raven Street Centre, Halifax HX1 4NB), so check the weekly post for who is where.", src: "JMAH Halifax" }),
-  series(["2026-12-25"], "19:00", "19:45", { title: "Book of Zuhd", speaker: "Ustadh Hussain Sattar", masjid: "rahmah",
-    desc: "Monthly series on the last Friday of the month: inner purification, discipline and practical piety, from Ibn al-Mubarak's book.", src: "Al-Rahmah Leeds" }),
-  series(["2026-12-30"], "19:00", "19:45", { title: "Hold On Tight: Steadfast on the Sunnah in Times of Fitnah", speaker: "Shaykh ʿAbd al-Ḥaqq, Shaykh Zayn al-ʿĀbidīn and Shaykh ʿAbdullāh", masjid: "babul",
-    desc: "In Arabic with live English translation. Open to all, brothers and sisters.", src: "International Islamic College" }),
-  series(["2026-12-31"], "19:00", "19:45", { title: "The Beautiful Example: The Messenger ﷺ as a Husband", speaker: "Ustadh Abdur Raheem", masjid: "muhammadi",
-    desc: "Lecture 2 of a 6-part monthly series. After Isha. Open to brothers and sisters.", src: "Muhammadi Masjid" }),
-  series(["2026-12-27"], "13:00", "16:00", { title: "The Year Behind & Ahead", speaker: "Blossom", masjid: "dewsbury",
-    desc: "An afternoon of reflection, gratitude and intention for sisters aged 17–25. £10, refreshments provided, limited spaces.", src: "Blossom" }),
-  series(["2027-01-09"], "15:55", "16:40", { title: "Know Your Deen: Belief in the Last Day, To Our Final Abode", speaker: "Imam Hussain Suleman", masjid: "bd5",
-    desc: "Monthly lecture series on Aqeedah, held on the second Saturday of the month. Starts at Maghrib.", src: "BD5 Masjid Group" }),
-  series(["2026-12-25"], "14:00", "14:50", { title: "Answering Today's Doubts About the Sunnah: The Qur'an-Only Claim", speaker: "Shaykh ʿAbd al-Ḥaqq al-Turkmānī", masjid: "muhammadi",
-    desc: "Part of the UK Winter Conference 2026. Open to all, in Arabic with live English translation.", src: "Muhammadi Masjid" }),
-  series(["2026-12-25"], "14:50", "15:50", { title: "Answering Today's Doubts About the Sunnah: Can We Trust the Narrators?", speaker: "Shaykh Prof. Dr ʿAbdullāh al-Shuraykah", masjid: "muhammadi",
-    desc: "Part of the UK Winter Conference 2026. Open to all, in Arabic with live English translation.", src: "Muhammadi Masjid" }),
-  series(["2026-12-25"], "16:30", "17:30", { title: "Answering Today's Doubts About the Sunnah: Revelation and Reason", speaker: "Shaykh Prof. Dr Zayn al-ʿĀbidīn Bilafreej", masjid: "muhammadi",
-    desc: "Part of the UK Winter Conference 2026. Tea and snacks break 4:00–4:30pm. Open to all, in Arabic with live English translation.", src: "Muhammadi Masjid" }),
-  series(["2026-12-25"], "17:30", "18:55", { title: "Answering Today's Doubts About the Sunnah: Q&A Panel", speaker: "Panel with all three shaykhs", masjid: "muhammadi",
-    desc: "Part of the UK Winter Conference 2026. Food served after Isha (7pm). Open to all, in Arabic with live English translation.", src: "Muhammadi Masjid" }),
-  series(["2026-12-27"], "13:20", "14:05", { title: "The Muslim Family: A Marriage Built on Mercy", speaker: "Ustadh Abdur Raheem", masjid: "muhammadi",
-    desc: "Part of the Winter Conference 2026, after Salatul Dhuhr. Brothers and sisters welcome; food and refreshments served.", src: "Muhammadi Masjid" }),
-  series(["2026-12-27"], "15:00", "15:45", { title: "The Muslim Family: Raising the Next Generation (Little Eyes, Lasting Lessons)", speaker: "Ustadh Ehsan Arshad", masjid: "muhammadi",
-    desc: "Part of the Winter Conference 2026, after Salatul Dhuhr. Brothers and sisters welcome; food and refreshments served.", src: "Muhammadi Masjid" }),
-  series(["2026-12-27"], "16:30", "17:15", { title: "The Muslim Family: Honouring Our Roots (The Hands That Raised Us)", speaker: "Shaykh Abu Suhaib Al-Bassam", masjid: "muhammadi",
-    desc: "Part of the Winter Conference 2026, after Salatul Dhuhr. Brothers and sisters welcome; food and refreshments served.", src: "Muhammadi Masjid" }),
-  series(["2026-12-14"], "19:00", "19:45", { title: "'Umdatul-Ahkaam: A Foundational Guide to Fiqh Through Authentic Hadeeth", speaker: "Ustadh Hussain Sattar", masjid: "rahmah",
-    desc: "Weekly lessons every Monday from 7pm. Brothers and sisters welcome.", src: "Al-Rahmah Leeds" }),
-  series(["2026-12-14"], "19:15", "20:00", { title: "Qur'anic Reminders Series", speaker: "", masjid: "ibc",
-    desc: "Every Monday after Isha.", src: "Islam Bradford" }),
-  series(["2026-12-15"], "19:30", "20:15", { title: "Important Lessons for Every Muslim (Shaykh Abdul Azeez ibn Baaz)", speaker: "Ustaadh Daniyal Munir", masjid: "dewsbury",
-    desc: "Weekly every Tuesday after Isha. Ustaadh Daniyal is a graduate of the Islamic University of Madinah.", src: "IslamDewsbury" }),
-  series(["2026-12-17"], "10:00", "11:00", { title: "Mini Mu'mineens: Baby Play Group", speaker: "", masjid: "rahmah",
-    desc: "For mums and babies aged 0–3. A safe space to connect, socialise and learn together.", src: "Al-Rahmah Leeds" }),
-  series(["2026-12-17"], "14:00", "16:00", { title: "Masjid Advice Line (sisters)", speaker: "Apaa Ruxsana", masjid: "dewsbury",
-    desc: "For sisters only. By phone or WhatsApp: 07551 926771.", src: "IslamDewsbury" }),
-  series(["2026-12-17"], "17:00", "20:00", { title: "Winter Madrassah Fundraising Evening", speaker: "", masjid: "dewsbury",
-    desc: "Games, competitions, activities and food stalls. Mums and children only. Entry £1 per adult and 50p per child. All proceeds go to the Masjid.", src: "Islam Dewsbury" }),
-  series(["2026-12-18", "2026-12-25", "2027-01-01", "2027-01-08", "2027-01-15"], "19:00", "19:45", { title: "Seal of the Prophets", speaker: "Umar Muqaddam", masjid: "rahmah",
-    desc: "Friday Night Series. Episode 34 (18 Dec): Legislation of Hijab. A different part of the seerah each week.", src: "Al-Rahmah Leeds" }),
-  series(["2026-12-20"], "14:30", "15:15", { title: "Learn the Names of Allah and His Attributes", speaker: "Sister Hiba", masjid: "rahmah",
-    desc: "Knowing Allah through His names. Sisters only lecture.", src: "Al-Rahmah Leeds" })
-);
+let EVENTS = [];
 
 // Settings: masjids shown when nothing is starred. Change DEFAULT_MASJIDS to e.g. ["bd5"] to start with one masjid.
 const DEFAULT_MASJIDS = Object.keys(MASJIDS);
@@ -236,7 +126,8 @@ const favourites = new Set((Array.isArray(readStore(FAV_KEY)) ? readStore(FAV_KE
 const selected = new Set(favourites.size ? [...favourites] : DEFAULT_MASJIDS);
 
 // Regions: West Yorkshire is built in; Leicester (and any others) come from events.json, written by the calendar script
-const REGIONS = { "West Yorkshire": { masjids: MASJIDS, events: EVENTS } };
+const REGIONS = {};
+let MASJIDS = {};
 let region = "West Yorkshire";
 
 function setRegion(name) {
@@ -271,16 +162,16 @@ function buildRegionMenu() {
 fetch("events.json", { cache: "no-cache" })
   .then(r => r.json())
   .then(data => {
-    const lei = { masjids: {}, events: [] };
     (data.events || []).forEach(e => {
-      if (e.region !== "Leicester") return;
-      lei.masjids[e.key] = { name: e.masjid, color: e.color };
+      const r = REGIONS[e.region] || (REGIONS[e.region] = { masjids: {}, events: [] });
+      r.masjids[e.key] = { name: e.masjid, color: e.color };
       if (e.location) ADDR[e.key] = e.location;
-      lei.events.push({ date: e.date, start: e.start, end: e.end, title: e.title, speaker: e.speaker,
-                        masjid: e.key, desc: e.desc, src: e.src });
+      r.events.push({ date: e.date, start: e.start, end: e.end, title: e.title, speaker: e.speaker,
+                      masjid: e.key, desc: e.desc, src: e.src });
     });
-    if (lei.events.length) REGIONS["Leicester"] = lei;
     buildRegionMenu();
+    if (REGIONS["West Yorkshire"]) setRegion("West Yorkshire");
+    else if (Object.keys(REGIONS)[0]) setRegion(Object.keys(REGIONS)[0]);
   })
   .catch(() => buildRegionMenu());
 
