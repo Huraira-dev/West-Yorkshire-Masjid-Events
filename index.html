@@ -9,6 +9,13 @@
 <meta name="theme-color" content="#0b3b35">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Masjid Events">
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+<script>
+window.OneSignalDeferred = window.OneSignalDeferred || [];
+OneSignalDeferred.push(async function (OneSignal) {
+  await OneSignal.init({ appId: "16316e3d-6740-44ed-a56a-5bf1369b3779" });
+});
+</script>
 <style>
 *{box-sizing:border-box}
 body{margin:0;font-family:Arial,Helvetica,system-ui,sans-serif;background:#0b3b35;color:#1d2b2a;min-height:100vh}
@@ -83,6 +90,8 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
   <div class="kick" id="kick">WEST YORKSHIRE</div>
   <h1>Masjid Events</h1>
 
+  <div style="text-align:center;margin:6px 0"><button id="notifyBtn" type="button" class="region-btn" style="text-decoration:underline">Get notifications</button></div>
+
   <div class="mini" id="mini"></div>
 
   <div class="filters">
@@ -129,6 +138,13 @@ function writeStore(key, value) {
 // Favourites are starred masjids; the page opens showing them (or all masjids if none are starred)
 const favourites = new Set((Array.isArray(readStore(FAV_KEY)) ? readStore(FAV_KEY) : []).filter(k => MASJIDS[k]));
 const selected = new Set(favourites.size ? [...favourites] : DEFAULT_MASJIDS);
+
+document.getElementById("notifyBtn").onclick = () => {
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  OneSignalDeferred.push(async function (OneSignal) {
+    await OneSignal.Notifications.requestPermission();
+  });
+};
 
 // Regions: West Yorkshire is built in; Leicester (and any others) come from events.json, written by the calendar script
 const REGIONS = {};
