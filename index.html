@@ -67,24 +67,29 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
 .opts label{position:relative}
 .star{background:none;border:none;color:#8a6b22;font-size:12px;line-height:1;padding:0 2px;margin-left:auto;cursor:pointer;opacity:.35}
 .filters-head button{font-size:10px}
+.region-btn{background:none;border:0;padding:0;font:inherit;letter-spacing:inherit;color:inherit;cursor:pointer}
+.region-menu{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.region-menu[hidden]{display:none}
+.region-menu button{padding:6px 12px;border:1px solid #ccc;border-radius:16px;background:#fff;cursor:pointer}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <div class="kick">WEST YORKSHIRE</div>
+  <div class="kick" id="kick">WEST YORKSHIRE</div>
   <h1>Masjid Events</h1>
 
   <div class="mini" id="mini"></div>
 
   <div class="filters">
     <div class="filters-head">
-      <span>SHOW MASJIDS</span>
+      <button id="regionBtn" type="button" class="region-btn">West Yorkshire ▼</button>
       <div>
         <button id="all" type="button">All</button>
         <button id="none" type="button">None</button>
         <button id="favs" type="button">Favorites</button>
       </div>
     </div>
+    <div class="region-menu" id="regionMenu" hidden></div>
     <div class="opts" id="opts"></div>
   </div>
 
@@ -101,7 +106,7 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
 </div>
 
 <script>
-const MASJIDS = {
+let MASJIDS = {
   jmah:     { name: "JMAH Halifax",              color: "#1d7a6e" },
   quraish:  { name: "Quraish (Leeds)",           color: "#2c5597" },
   dewsbury: { name: "IslamDewsbury",             color: "#8a4b12" },
@@ -132,7 +137,7 @@ function series(dates, start, end, o) {
   return dates.map(d => ({ date: d, start, end, ...o }));
 }
 
-const EVENTS = [].concat(
+let EVENTS = [].concat(
   series(["2026-12-18"], "16:30", "18:00", { title: "JMAH Friday Youth Club", speaker: "", masjid: "jmah",
     desc: "Open to boys and girls. Boys and girls are split between the Masjid and UC3 (Unique Community Hub, Raven Street Centre, Halifax HX1 4NB), so check the weekly post for who is where.", src: "JMAH Halifax" }),
   series(["2026-12-18"], "19:00", "19:45", { title: "The Dark Reality of Christmas: Consequences and Muslims' Responsibility", speaker: "Ustadh Rashed Al-Madani", masjid: "quraish",
@@ -230,6 +235,60 @@ function writeStore(key, value) {
 const favourites = new Set((Array.isArray(readStore(FAV_KEY)) ? readStore(FAV_KEY) : []).filter(k => MASJIDS[k]));
 const selected = new Set(favourites.size ? [...favourites] : DEFAULT_MASJIDS);
 
+// Regions: West Yorkshire is built in; Leicester (and any others) come from events.json, written by the calendar script
+const REGIONS = { "West Yorkshire": { masjids: MASJIDS, events: EVENTS } };
+let region = "West Yorkshire";
+
+function setRegion(name) {
+  const r = REGIONS[name];
+  if (!r) return;
+  region = name;
+  MASJIDS = r.masjids;
+  EVENTS = r.events;
+  document.getElementById("regionBtn").textContent = name + " ▼";
+  document.getElementById("kick").textContent = name.toUpperCase();
+  const keys = Object.keys(MASJIDS);
+  const favIn = keys.filter(k => favourites.has(k));
+  selected.clear();
+  (favIn.length ? favIn : keys).forEach(k => selected.add(k));
+  dayFilter = null;
+  buildOpts();
+  render();
+}
+
+function buildRegionMenu() {
+  const menu = document.getElementById("regionMenu");
+  menu.innerHTML = "";
+  Object.keys(REGIONS).forEach(name => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = name;
+    b.onclick = () => { menu.hidden = true; setRegion(name); };
+    menu.appendChild(b);
+  });
+}
+
+fetch("events.json", { cache: "no-cache" })
+  .then(r => r.json())
+  .then(data => {
+    const lei = { masjids: {}, events: [] };
+    (data.events || []).forEach(e => {
+      if (e.region !== "Leicester") return;
+      lei.masjids[e.key] = { name: e.masjid, color: e.color };
+      if (e.location) ADDR[e.key] = e.location;
+      lei.events.push({ date: e.date, start: e.start, end: e.end, title: e.title, speaker: e.speaker,
+                        masjid: e.key, desc: e.desc, src: e.src });
+    });
+    if (lei.events.length) REGIONS["Leicester"] = lei;
+    buildRegionMenu();
+  })
+  .catch(() => buildRegionMenu());
+
+document.getElementById("regionBtn").onclick = () => {
+  const menu = document.getElementById("regionMenu");
+  menu.hidden = !menu.hidden;
+};
+
 function addDays(iso, n) {
   const d = new Date(iso + "T12:00:00Z");
   d.setUTCDate(d.getUTCDate() + n);
@@ -301,7 +360,7 @@ buildOpts();
 
 document.getElementById("all").onclick = () => setSelection(Object.keys(MASJIDS));
 document.getElementById("none").onclick = () => setSelection([]);
-document.getElementById("favs").onclick = () => setSelection([...favourites]);
+document.getElementById("favs").onclick = () => setSelection(Object.keys(MASJIDS).filter(k => favourites.has(k)));
 
 document.getElementById("mini").addEventListener("click", ev => {
   const dayBtn = ev.target.closest("button[data-day]");
