@@ -124,6 +124,10 @@ const ADDR = {};
 
 let EVENTS = [];
 
+// Regions: filled from events.json (West Yorkshire and Leicester etc.)
+const REGIONS = {};
+let MASJIDS = {};
+
 // Settings: masjids shown when nothing is starred. Change DEFAULT_MASJIDS to e.g. ["bd5"] to start with one masjid.
 const DEFAULT_MASJIDS = Object.keys(MASJIDS);
 const FAV_KEY = "wy-masjid-favs-v1";
@@ -147,8 +151,6 @@ document.getElementById("notifyBtn").onclick = () => {
 };
 
 // Regions: West Yorkshire is built in; Leicester (and any others) come from events.json, written by the calendar script
-const REGIONS = {};
-let MASJIDS = {};
 let region = "West Yorkshire";
 
 function setRegion(name) {
