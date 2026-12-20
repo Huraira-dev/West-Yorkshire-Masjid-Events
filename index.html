@@ -68,6 +68,9 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
 .mini-head{text-align:center;font-size:11px;font-weight:700;letter-spacing:.12em;color:#0b3b35;text-transform:uppercase;margin-bottom:4px}
 .mini-nav{display:flex;justify-content:space-between;gap:4px;margin-bottom:4px}
 .mini-nav button{background:none;border:1px solid #0b3b35;color:#0b3b35;border-radius:5px;padding:3px 8px;font-size:11px;font-weight:700;cursor:pointer}
+.rem{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:14px}
+.rem-btn{background:none;border:none;padding:0;font-size:12px;color:#5b6b6a;text-decoration:underline;cursor:pointer;font-family:inherit}
+.rem-status{font-size:11px;color:#8a6b22;margin-top:4px;min-height:14px}
 .mini-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
 .mini-dow{font-size:10px;font-weight:700;color:#8a6b22;padding-bottom:2px}
 .mini-day{font-family:inherit;border:1px solid transparent;border-radius:6px;font-size:13px;font-weight:700;padding:4px 0;color:#1d2b2a;background:#f0e2b6}
@@ -343,9 +346,57 @@ function openDetail(e) {
     html += `<div class="row2"><b>Where</b><span>Online (Zoom)</span></div>`;
   }
   html += `<p>${esc(e.desc)}</p>`;
+  if (notifySupported) html += reminderBar(e);
   html += `<div class="src">Source: ${esc(e.src)}. Times may change, so check with the masjid before attending.</div>`;
   document.getElementById("detail").innerHTML = html;
   document.getElementById("overlay").classList.add("open");
+  if (notifySupported) wireReminders(e);
+}
+
+// Reminder tags: one per event and one per masjid. The hourly job reads these to decide who gets an alert.
+function tagSafe(s) {
+  return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+}
+function eventTag(e) { return "ev_" + tagSafe(e.masjid + "_" + e.date + "_" + e.start); }
+function masjidTag(e) { return "m_" + tagSafe(e.key || e.masjid); }
+
+function reminderBar(e) {
+  return `<div class="rem"><button type="button" class="rem-btn" id="remBtn">Remind me</button>` +
+         `<button type="button" class="rem-btn" id="remMasjid">Remind me about all ${esc(MASJIDS[e.masjid].name)} events</button></div>` +
+         `<div class="rem-status" id="remStatus"></div>`;
+}
+
+function wireReminders(e) {
+  const remBtn = document.getElementById("remBtn");
+  const remMasjid = document.getElementById("remMasjid");
+  const st = document.getElementById("remStatus");
+  const evTag = eventTag(e), mTag = masjidTag(e);
+  const masjidName = MASJIDS[e.masjid].name;
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  OneSignalDeferred.push(async function (OneSignal) {
+    let tags = {};
+    try { tags = (await OneSignal.User.getTags()) || {}; } catch (err) {}
+    const paint = () => {
+      remBtn.textContent = tags[evTag] ? "Reminder on (tap to turn off)" : "Remind me";
+      remMasjid.textContent = tags[mTag] ? `All ${masjidName} reminders on (tap to turn off)` : `Remind me about all ${masjidName} events`;
+    };
+    paint();
+    // Asks for permission first if this device hasn't subscribed yet; must run from a tap
+    const ensureSub = async () => {
+      if (OneSignal.User.PushSubscription.optedIn) return true;
+      await OneSignal.Notifications.requestPermission();
+      return OneSignal.User.PushSubscription.optedIn;
+    };
+    const toggle = async (tag, btn) => {
+      if (!(await ensureSub())) { st.textContent = "Turn on notifications first (tap Get notifications on the main page)."; return; }
+      if (tags[tag]) { await OneSignal.User.removeTag(tag); delete tags[tag]; }
+      else { await OneSignal.User.addTag(tag, "1"); tags[tag] = "1"; }
+      paint();
+      st.textContent = "";
+    };
+    remBtn.onclick = () => toggle(evTag, remBtn);
+    remMasjid.onclick = () => toggle(mTag, remMasjid);
+  });
 }
 
 function closeDetail() {
