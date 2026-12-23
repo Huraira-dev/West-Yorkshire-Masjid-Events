@@ -38,7 +38,7 @@ def masjid_tag(e):
     return "m_" + tag_safe(e.get("key") or e["masjid"])
 
 
-def send(rest_key, e, heading, body, tags):
+def send(rest_key, e, heading, body, tags, send_at=None):
     filters = []
     for i, t in enumerate(tags):
         if i:
@@ -52,6 +52,9 @@ def send(rest_key, e, heading, body, tags):
         "url": SITE_URL,
         "target_channel": "push",
     }
+    if send_at:
+        # OneSignal holds the alert and sends it at this time
+        payload["send_after"] = send_at.astimezone(dt.timezone.utc).strftime("%Y-%m-%d %H:%M:%S GMT+0000")
     req = urllib.request.Request(
         "https://api.onesignal.com/notifications",
         data=json.dumps(payload).encode(),
@@ -88,32 +91,31 @@ def main():
 
     for e in events:
         start = dt.datetime.fromisoformat(f"{e['date']}T{e['start']}").replace(tzinfo=LONDON)
-        if start <= now:
+        if start <= now or start > now + dt.timedelta(days=7):
             continue
         tags = [event_tag(e)]
         mt = masjid_tag(e)
         tags.append(mt)
         ekey = event_tag(e)
 
+        # Alerts are scheduled in OneSignal for their exact time, so they don't depend on this job running then.
+        # OneSignal checks the tags when it sends, so a reminder turned off before then is not sent.
         # 1 hour before
         k1 = "1h|" + ekey
-        if k1 not in sent and now >= start - LEAD:
-            if send(rest_key, e, "Starts in 1 hour", f"{e['title']} at {e['start']}, {e['masjid']}", tags):
-                sent[k1] = now.isoformat()
+        when1 = start - LEAD
+        if k1 not in sent and now < start:
+            send_at = when1 if when1 > now else None  # None = send now
+            if send(rest_key, e, "Starts in 1 hour", f"{e['title']} at {e['start']}, {e['masjid']}", tags, send_at):
+                sent[k1] = (send_at or now).isoformat()
                 changed = True
 
-        # Morning of the event
+        # Morning of the event (only for events starting after 9am)
         ka = "am|" + ekey
         morning = dt.datetime.combine(start.date(), dt.time(MORNING_HOUR, 0), tzinfo=LONDON)
-        if (
-            ka not in sent
-            and start.date() == today
-            and start.time() >= MORNING_MIN_START
-            and now >= morning
-            and now < start
-        ):
-            if send(rest_key, e, "Today", f"{e['title']} at {e['start']}, {e['masjid']}", tags):
-                sent[ka] = now.isoformat()
+        if ka not in sent and start.time() >= MORNING_MIN_START and now < start:
+            send_at = morning if morning > now else None
+            if send(rest_key, e, "Today", f"{e['title']} at {e['start']}, {e['masjid']}", tags, send_at):
+                sent[ka] = (send_at or now).isoformat()
                 changed = True
 
     # Drop records for events that have already passed, so the file stays small
