@@ -177,18 +177,28 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 const needsInstall = isIOS && !isStandalone; // iPhone only allows notifications from the Home Screen app
 const INSTALL_TEXT = "Add the app to your Home Screen to get reminders: tap Share, then Add to Home Screen, then open the new icon.";
 let reminderTags = {}; // this device's OneSignal tags, loaded from OneSignal
-const ALERT_TYPES = ["am", "1h"]; // am = morning of the event, 1h = 1 hour before
+const MORNING_HOURS = [8, 9, 10, 11, 12]; // morning alert times on offer (must match send_reminders.py)
+const DEFAULT_MORNING = 10;
+const BEFORE_OPTIONS = [5, 10, 15, 30, 45, 60]; // minutes before the start (must match send_reminders.py)
+const DEFAULT_BEFORE = [60];
+function morningHour() { const h = parseInt(reminderTags.am_hour, 10); return MORNING_HOURS.includes(h) ? h : DEFAULT_MORNING; }
+function beforeList() {
+  if (reminderTags.before === undefined) return DEFAULT_BEFORE.slice();
+  return reminderTags.before.split(",").map(Number).filter(n => BEFORE_OPTIONS.includes(n));
+}
+// Alert types: am<hour> = morning alert at that hour, b<minutes> = alert that many minutes before the start
+function alertTypes() { return ["am" + morningHour(), ...beforeList().map(m => "b" + m)]; }
 
 // Tags: ev_<type>_<event> and m_<type>_<masjid> mean that alert type is on for that event or masjid.
-// pref_<type> = "0" means that alert type is switched off in settings. The hourly job reads these tags.
+// pref_am = "0" means morning alerts are switched off. The reminder job reads these tags.
 function tagSafe(s) {
   return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 }
 function eventId(e) { return tagSafe(e.masjid + "_" + e.date + "_" + e.start); }
 function masjidId(key) { return tagSafe(key); }
-function typeOn(t) { return reminderTags["pref_" + t] !== "0"; }
-function eventIsFollowed(id) { return ALERT_TYPES.some(t => reminderTags["ev_" + t + "_" + id]); }
-function masjidIsFollowed(mk) { return ALERT_TYPES.some(t => reminderTags["m_" + t + "_" + mk]); }
+function typeOn(t) { return t[0] === "a" ? reminderTags.pref_am !== "0" : true; }
+function eventIsFollowed(id) { return alertTypes().some(t => reminderTags["ev_" + t + "_" + id]); }
+function masjidIsFollowed(mk) { return alertTypes().some(t => reminderTags["m_" + t + "_" + mk]); }
 
 // value null removes the tag; otherwise it is set on OneSignal and in reminderTags
 async function setTagValue(OneSignal, tag, value) {
@@ -201,33 +211,57 @@ async function setTagValue(OneSignal, tag, value) {
 }
 async function setEventFollow(OneSignal, e, on) {
   const id = eventId(e);
-  for (const t of ALERT_TYPES) await setTagValue(OneSignal, "ev_" + t + "_" + id, on && typeOn(t) ? "1" : null);
+  for (const t of alertTypes()) await setTagValue(OneSignal, "ev_" + t + "_" + id, on && typeOn(t) ? "1" : null);
 }
 async function setMasjidFollow(OneSignal, mk, on) {
-  for (const t of ALERT_TYPES) await setTagValue(OneSignal, "m_" + t + "_" + mk, on && typeOn(t) ? "1" : null);
+  for (const t of alertTypes()) await setTagValue(OneSignal, "m_" + t + "_" + mk, on && typeOn(t) ? "1" : null);
 }
-async function setTypePref(OneSignal, t, on) {
-  await setTagValue(OneSignal, "pref_" + t, on ? null : "0");
-  // Add or remove this alert type for every event and masjid already followed
-  const followed = new Set();
+function followedKeys() {
+  const set = new Set();
   for (const tag of Object.keys(reminderTags)) {
-    const m = tag.match(/^(ev|m)_(am|1h)_(.+)$/);
-    if (m) followed.add(m[1] + "|" + m[3]);
+    const m = tag.match(/^(ev|m)_(?:am\d+|b\d+)_(.+)$/);
+    if (m) set.add(m[1] + "|" + m[2]);
   }
+  return set;
+}
+// Adds (on) or removes (off) one alert type for every followed event and masjid
+async function applyType(OneSignal, t, on, followed) {
   for (const f of followed) {
     const [kind, id] = f.split("|");
     await setTagValue(OneSignal, kind + "_" + t + "_" + id, on ? "1" : null);
   }
 }
-// Converts the first version's tags (ev_<event>, m_<masjid>) to the per-type tags
+async function setMorningOn(OneSignal, on) {
+  await setTagValue(OneSignal, "pref_am", on ? null : "0");
+  await applyType(OneSignal, "am" + morningHour(), on, followedKeys());
+}
+async function setMorningHour(OneSignal, h) {
+  const old = "am" + morningHour(), nu = "am" + h;
+  if (old === nu) return;
+  const f = followedKeys();
+  await applyType(OneSignal, old, false, f);
+  await setTagValue(OneSignal, "am_hour", String(h));
+  await applyType(OneSignal, nu, typeOn(nu), f);
+}
+async function setBefore(OneSignal, list) {
+  const old = beforeList(), f = followedKeys();
+  for (const m of old) if (!list.includes(m)) await applyType(OneSignal, "b" + m, false, f);
+  for (const m of list) if (!old.includes(m)) await applyType(OneSignal, "b" + m, true, f);
+  await setTagValue(OneSignal, "before", list.length ? list.join(",") : "-");
+}
+// Converts the first versions' tags (ev_am_/m_am_ = 8am morning, ev_1h_/m_1h_ = 1 hour before) to the current types
 async function migrateOldTags(OneSignal) {
   for (const tag of Object.keys(reminderTags)) {
-    const old = tag.match(/^(ev|m)_(?!am_|1h_)(.+)$/);
+    const old = tag.match(/^(ev|m)_(am|1h)_(.+)$/);
     if (!old) continue;
-    for (const t of ALERT_TYPES) await setTagValue(OneSignal, old[1] + "_" + t + "_" + old[2], typeOn(t) ? "1" : null);
+    const nu = old[2] === "am" ? "am8" : "b60";
+    if (old[2] === "am" && reminderTags.am_hour === undefined) await setTagValue(OneSignal, "am_hour", "8");
+    if (typeOn(nu)) await setTagValue(OneSignal, old[1] + "_" + nu + "_" + old[3], "1");
     await setTagValue(OneSignal, tag, null);
   }
+  if (reminderTags.before === undefined && reminderTags.pref_1h === "0") await setTagValue(OneSignal, "before", "-");
 }
+
 
 function refreshNotifyStatus() {
   const btn = document.getElementById("notifyBtn");
@@ -325,12 +359,16 @@ function openSettings() {
   document.getElementById("setOverlay").classList.add("open");
 }
 function renderSettings() {
-  const label = { am: "Morning of the event (8am)", "1h": "1 hour before" };
-  let html = `<h2>Notifications</h2><div class="set-sec">Alert types</div>`;
-  for (const t of ALERT_TYPES) {
-    const on = typeOn(t);
-    html += `<div class="set-row"><span>${label[t]}</span><button type="button" class="set-btn${on ? " on" : ""}" data-act="type" data-type="${t}">${on ? "On" : "Off"}</button></div>`;
+  let html = `<h2>Notifications</h2><div class="set-sec">Morning of the event</div>`;
+  const hour = morningHour(), mOn = typeOn("am" + hour);
+  html += `<div class="set-row"><span><select data-act="amhour">${MORNING_HOURS.map(h => `<option value="${h}"${h === hour ? " selected" : ""}>${t12(String(h).padStart(2, "0") + ":00")}</option>`).join("")}</select></span><button type="button" class="set-btn${mOn ? " on" : ""}" data-act="am">${mOn ? "On" : "Off"}</button></div>`;
+  html += `<div class="set-sec">Before the event</div>`;
+  const list = beforeList();
+  if (!list.length) html += `<div class="set-empty">No alerts before the event.</div>`;
+  for (const m of list) {
+    html += `<div class="set-row"><span><select data-act="editbefore" data-old="${m}">${BEFORE_OPTIONS.map(o => `<option value="${o}"${o === m ? " selected" : ""}>${o} minutes before</option>`).join("")}</select></span><button type="button" class="set-btn" data-act="rm" data-min="${m}">Remove</button></div>`;
   }
+  if (list.length < BEFORE_OPTIONS.length) html += `<div class="set-row"><span></span><button type="button" class="set-btn" data-act="addbefore">+ Add alert</button></div>`;
   const seen = new Set();
   const followed = [];
   EVENTS.forEach((e, i) => {
@@ -355,15 +393,35 @@ function renderSettings() {
   }
   document.getElementById("setBody").innerHTML = html;
 }
+document.getElementById("setBody").addEventListener("change", ev => {
+  const s = ev.target.closest("select[data-act]");
+  if (!s) return;
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  OneSignalDeferred.push(async function (OneSignal) {
+    try {
+      if (s.dataset.act === "amhour") {
+        await setMorningHour(OneSignal, +s.value);
+      } else if (s.dataset.act === "editbefore") {
+        const list = beforeList().filter(m => m !== +s.dataset.old && m !== +s.value);
+        await setBefore(OneSignal, [...list, +s.value].sort((a, b) => a - b));
+      }
+    } catch (err) {}
+    renderSettings();
+  });
+});
 document.getElementById("setBody").addEventListener("click", ev => {
   const b = ev.target.closest("button[data-act]");
   if (!b) return;
   window.OneSignalDeferred = window.OneSignalDeferred || [];
   OneSignalDeferred.push(async function (OneSignal) {
     try {
-      if (b.dataset.act === "type") {
-        const t = b.dataset.type;
-        await setTypePref(OneSignal, t, !typeOn(t));
+      if (b.dataset.act === "am") {
+        await setMorningOn(OneSignal, !typeOn("am" + morningHour()));
+      } else if (b.dataset.act === "addbefore") {
+        const next = BEFORE_OPTIONS.find(m => !beforeList().includes(m));
+        if (next) await setBefore(OneSignal, [...beforeList(), next].sort((a, b) => a - b));
+      } else if (b.dataset.act === "rm") {
+        await setBefore(OneSignal, beforeList().filter(m => m !== +b.dataset.min));
       } else if (b.dataset.act === "event") {
         await setEventFollow(OneSignal, EVENTS[+b.dataset.idx], false);
       } else if (b.dataset.act === "masjid") {
