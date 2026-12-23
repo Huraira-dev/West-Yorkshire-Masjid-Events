@@ -30,12 +30,12 @@ def tag_safe(s):
     return re.sub(r"[^a-z0-9]+", "_", str(s).lower()).strip("_")
 
 
-def event_tag(e):
-    return "ev_" + tag_safe(f"{e['masjid']}_{e['date']}_{e['start']}")
+def event_id(e):
+    return tag_safe(f"{e['masjid']}_{e['date']}_{e['start']}")
 
 
-def masjid_tag(e):
-    return "m_" + tag_safe(e.get("key") or e["masjid"])
+def masjid_id(e):
+    return tag_safe(e.get("key") or e["masjid"])
 
 
 def send(rest_key, e, heading, body, tags, send_at=None):
@@ -93,10 +93,9 @@ def main():
         start = dt.datetime.fromisoformat(f"{e['date']}T{e['start']}").replace(tzinfo=LONDON)
         if start <= now or start > now + dt.timedelta(days=7):
             continue
-        tags = [event_tag(e)]
-        mt = masjid_tag(e)
-        tags.append(mt)
-        ekey = event_tag(e)
+        eid = event_id(e)
+        mid = masjid_id(e)
+        ekey = eid
 
         # Alerts are scheduled in OneSignal for their exact time, so they don't depend on this job running then.
         # OneSignal checks the tags when it sends, so a reminder turned off before then is not sent.
@@ -105,6 +104,7 @@ def main():
         when1 = start - LEAD
         if k1 not in sent and now < start:
             send_at = when1 if when1 > now else None  # None = send now
+            tags = [f"ev_1h_{eid}", f"m_1h_{mid}"]
             if send(rest_key, e, "Starts in 1 hour", f"{e['title']} at {e['start']}, {e['masjid']}", tags, send_at):
                 sent[k1] = (send_at or now).isoformat()
                 changed = True
@@ -114,6 +114,7 @@ def main():
         morning = dt.datetime.combine(start.date(), dt.time(MORNING_HOUR, 0), tzinfo=LONDON)
         if ka not in sent and start.time() >= MORNING_MIN_START and now < start:
             send_at = morning if morning > now else None
+            tags = [f"ev_am_{eid}", f"m_am_{mid}"]
             if send(rest_key, e, "Today", f"{e['title']} at {e['start']}, {e['masjid']}", tags, send_at):
                 sent[ka] = (send_at or now).isoformat()
                 changed = True

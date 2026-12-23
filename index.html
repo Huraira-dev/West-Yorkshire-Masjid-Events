@@ -46,6 +46,12 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
 .rem-pop{position:fixed;left:50%;bottom:20px;transform:translate(-50%,20px);background:#0b3b35;color:#fbf7ec;border-radius:10px;padding:8px 12px;font-size:13px;display:flex;gap:10px;align-items:center;opacity:0;pointer-events:none;transition:all .2s;z-index:20;max-width:92vw}
 .rem-pop.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 .pop-btn{background:#e2bd62;border:none;color:#0b3b35;border-radius:6px;padding:4px 10px;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit}
+.set-sec{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#8a6b22;margin:16px 0 4px;font-weight:700}
+.set-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid #efe6cc;font-size:14px;color:#1d2b2a}
+.set-row small{color:#5b6b6a}
+.set-btn{background:none;border:1px solid #0b3b35;color:#0b3b35;border-radius:6px;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;flex:none}
+.set-btn.on{background:#0b3b35;color:#fbf7ec}
+.set-empty{font-size:13px;color:#5b6b6a;padding:6px 0}
 .ev:hover{background:#f4eedb}
 .ev:first-of-type{border-top:none}
 .time{width:74px;flex:none;font-size:12px;font-weight:700;color:#0b3b35;padding-top:1px}
@@ -103,7 +109,7 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
   <div class="kick" id="kick">WEST YORKSHIRE</div>
   <h1>Masjid Events</h1>
 
-  <div style="text-align:center;margin:6px 0"><button id="notifyBtn" type="button" class="region-btn" style="text-decoration:underline">Download the app</button><div id="notifyStatus" style="font-size:12px;margin-top:4px;opacity:.85"></div></div>
+  <div style="text-align:center;margin:6px 0"><button id="notifyBtn" type="button" class="region-btn" style="text-decoration:underline">Download the app</button> <button id="setBtn" type="button" class="region-btn" aria-label="Notification settings" style="font-size:15px;margin-left:8px">⚙</button><div id="notifyStatus" style="font-size:12px;margin-top:4px;opacity:.85"></div></div>
 
   <div class="mini" id="mini"></div>
 
@@ -126,6 +132,7 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
 </div>
 
 <div class="rem-pop" id="remPop"></div>
+<div class="overlay" id="setOverlay"><div class="sheet" id="setSheet"><button class="close" id="setClose" type="button" aria-label="Close">&times;</button><div id="setBody"></div></div></div>
 <div class="overlay" id="overlay">
   <div class="sheet" id="sheet">
     <button class="close" id="closeBtn" type="button" aria-label="Close">&times;</button>
@@ -169,7 +176,58 @@ const isStandalone = window.matchMedia("(display-mode: standalone)").matches || 
 const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 const needsInstall = isIOS && !isStandalone; // iPhone only allows notifications from the Home Screen app
 const INSTALL_TEXT = "Add the app to your Home Screen to get reminders: tap Share, then Add to Home Screen, then open the new icon.";
-let reminderTags = {}; // this device's OneSignal tags (ev_ and m_ keys), loaded from OneSignal
+let reminderTags = {}; // this device's OneSignal tags, loaded from OneSignal
+const ALERT_TYPES = ["am", "1h"]; // am = morning of the event, 1h = 1 hour before
+
+// Tags: ev_<type>_<event> and m_<type>_<masjid> mean that alert type is on for that event or masjid.
+// pref_<type> = "0" means that alert type is switched off in settings. The hourly job reads these tags.
+function tagSafe(s) {
+  return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+}
+function eventId(e) { return tagSafe(e.masjid + "_" + e.date + "_" + e.start); }
+function masjidId(key) { return tagSafe(key); }
+function typeOn(t) { return reminderTags["pref_" + t] !== "0"; }
+function eventIsFollowed(id) { return ALERT_TYPES.some(t => reminderTags["ev_" + t + "_" + id]); }
+function masjidIsFollowed(mk) { return ALERT_TYPES.some(t => reminderTags["m_" + t + "_" + mk]); }
+
+// value null removes the tag; otherwise it is set on OneSignal and in reminderTags
+async function setTagValue(OneSignal, tag, value) {
+  if (value === null) {
+    if (reminderTags[tag] !== undefined) { await OneSignal.User.removeTag(tag); delete reminderTags[tag]; }
+  } else {
+    await OneSignal.User.addTag(tag, value);
+    reminderTags[tag] = value;
+  }
+}
+async function setEventFollow(OneSignal, e, on) {
+  const id = eventId(e);
+  for (const t of ALERT_TYPES) await setTagValue(OneSignal, "ev_" + t + "_" + id, on && typeOn(t) ? "1" : null);
+}
+async function setMasjidFollow(OneSignal, mk, on) {
+  for (const t of ALERT_TYPES) await setTagValue(OneSignal, "m_" + t + "_" + mk, on && typeOn(t) ? "1" : null);
+}
+async function setTypePref(OneSignal, t, on) {
+  await setTagValue(OneSignal, "pref_" + t, on ? null : "0");
+  // Add or remove this alert type for every event and masjid already followed
+  const followed = new Set();
+  for (const tag of Object.keys(reminderTags)) {
+    const m = tag.match(/^(ev|m)_(am|1h)_(.+)$/);
+    if (m) followed.add(m[1] + "|" + m[3]);
+  }
+  for (const f of followed) {
+    const [kind, id] = f.split("|");
+    await setTagValue(OneSignal, kind + "_" + t + "_" + id, on ? "1" : null);
+  }
+}
+// Converts the first version's tags (ev_<event>, m_<masjid>) to the per-type tags
+async function migrateOldTags(OneSignal) {
+  for (const tag of Object.keys(reminderTags)) {
+    const old = tag.match(/^(ev|m)_(?!am_|1h_)(.+)$/);
+    if (!old) continue;
+    for (const t of ALERT_TYPES) await setTagValue(OneSignal, old[1] + "_" + t + "_" + old[2], typeOn(t) ? "1" : null);
+    await setTagValue(OneSignal, tag, null);
+  }
+}
 
 function refreshNotifyStatus() {
   const btn = document.getElementById("notifyBtn");
@@ -182,7 +240,10 @@ function refreshNotifyStatus() {
   window.OneSignalDeferred = window.OneSignalDeferred || [];
   OneSignalDeferred.push(async function (OneSignal) {
     const on = OneSignal.User.PushSubscription.optedIn;
-    try { reminderTags = (await OneSignal.User.getTags()) || {}; } catch (err) {}
+    try {
+      reminderTags = (await OneSignal.User.getTags()) || {};
+      await migrateOldTags(OneSignal);
+    } catch (err) {}
     setNotifyStatus(on ? "Reminders on" : "Pending notifications permission", on ? "ok" : "pending");
     btn.textContent = "Turn on notifications";
     btn.style.display = on ? "none" : "";
@@ -207,12 +268,12 @@ document.getElementById("notifyBtn").onclick = () => {
 
 refreshNotifyStatus();
 
-// Bell on each event card: turns that event's reminder on or off
+// Bell on each event card
 function paintBells() {
-  document.querySelectorAll(".bell").forEach(b => b.classList.toggle("on", !!reminderTags[b.dataset.tag]));
+  document.querySelectorAll(".bell").forEach(b => b.classList.toggle("on", eventIsFollowed(b.dataset.id)));
 }
 let popTimer = null;
-function showPop(html, withButton) {
+function showPop(html) {
   const pop = document.getElementById("remPop");
   pop.innerHTML = html;
   pop.classList.add("show");
@@ -221,23 +282,22 @@ function showPop(html, withButton) {
   return pop;
 }
 function showMasjidPop(e) {
-  const mt = masjidTag(e);
+  const mk = masjidId(e.key || e.masjid);
   const name = MASJIDS[e.masjid].name;
-  const pop = showPop(`<span>Remind me about all ${esc(name)} events</span><button type="button" class="pop-btn">${reminderTags[mt] ? "On ✓" : "Turn on"}</button>`);
+  const pop = showPop(`<span>Remind me about all ${esc(name)} events</span><button type="button" class="pop-btn">${masjidIsFollowed(mk) ? "On ✓" : "Turn on"}</button>`);
   pop.querySelector(".pop-btn").onclick = () => toggleMasjid(e);
 }
 function toggleMasjid(e) {
   window.OneSignalDeferred = window.OneSignalDeferred || [];
   OneSignalDeferred.push(async function (OneSignal) {
-    const mt = masjidTag(e);
     try {
-      if (reminderTags[mt]) { await OneSignal.User.removeTag(mt); delete reminderTags[mt]; }
-      else { await OneSignal.User.addTag(mt, "1"); reminderTags[mt] = "1"; }
+      const mk = masjidId(e.key || e.masjid);
+      await setMasjidFollow(OneSignal, mk, !masjidIsFollowed(mk));
     } catch (err) {}
     showMasjidPop(e);
   });
 }
-function toggleEventBell(e, bell) {
+function toggleEventBell(e) {
   if (needsInstall) { showPop(esc(INSTALL_TEXT)); return; }
   if (!notifySupported) { showPop("Reminders aren't available in this browser."); return; }
   window.OneSignalDeferred = window.OneSignalDeferred || [];
@@ -247,24 +307,80 @@ function toggleEventBell(e, bell) {
         await OneSignal.Notifications.requestPermission();
         if (!OneSignal.User.PushSubscription.optedIn) { refreshNotifyStatus(); return; }
       }
-      const tag = bell.dataset.tag;
-      if (reminderTags[tag]) {
-        await OneSignal.User.removeTag(tag);
-        delete reminderTags[tag];
-        paintBells();
-        document.getElementById("remPop").classList.remove("show");
-      } else {
-        await OneSignal.User.addTag(tag, "1");
-        reminderTags[tag] = "1";
-        paintBells();
-        showMasjidPop(e);
-      }
+      const on = !eventIsFollowed(eventId(e));
+      await setEventFollow(OneSignal, e, on);
+      paintBells();
+      if (on) showMasjidPop(e);
+      else document.getElementById("remPop").classList.remove("show");
       refreshNotifyStatus();
     } catch (err) {
       showPop("Error: " + esc(err.message));
     }
   });
 }
+
+// Settings panel: alert types, followed events and masjids, all in one place
+function openSettings() {
+  renderSettings();
+  document.getElementById("setOverlay").classList.add("open");
+}
+function renderSettings() {
+  const label = { am: "Morning of the event (8am)", "1h": "1 hour before" };
+  let html = `<h2>Notifications</h2><div class="set-sec">Alert types</div>`;
+  for (const t of ALERT_TYPES) {
+    const on = typeOn(t);
+    html += `<div class="set-row"><span>${label[t]}</span><button type="button" class="set-btn${on ? " on" : ""}" data-act="type" data-type="${t}">${on ? "On" : "Off"}</button></div>`;
+  }
+  const seen = new Set();
+  const followed = [];
+  EVENTS.forEach((e, i) => {
+    const id = eventId(e);
+    if (!seen.has(id) && eventIsFollowed(id)) { seen.add(id); followed.push({ e, i }); }
+  });
+  html += `<div class="set-sec">Events you follow</div>`;
+  if (!followed.length) html += `<div class="set-empty">No events followed yet. Tap the bell on an event.</div>`;
+  for (const { e, i } of followed) {
+    const when = fmt(e.date, { weekday: "short", day: "numeric", month: "short" }) + ", " + t12(e.start);
+    html += `<div class="set-row"><span>${esc(e.title)}<br><small>${esc(when)}</small></span><button type="button" class="set-btn on" data-act="event" data-idx="${i}">On</button></div>`;
+  }
+  const masjids = new Map();
+  EVENTS.forEach((e, i) => {
+    const mk = masjidId(e.key || e.masjid);
+    if (!masjids.has(mk)) masjids.set(mk, { e, i });
+  });
+  html += `<div class="set-sec">Masjids</div>`;
+  for (const [mk, { e, i }] of masjids) {
+    const on = masjidIsFollowed(mk);
+    html += `<div class="set-row"><span>${esc(MASJIDS[e.masjid].name)}</span><button type="button" class="set-btn${on ? " on" : ""}" data-act="masjid" data-idx="${i}">${on ? "On" : "Off"}</button></div>`;
+  }
+  document.getElementById("setBody").innerHTML = html;
+}
+document.getElementById("setBody").addEventListener("click", ev => {
+  const b = ev.target.closest("button[data-act]");
+  if (!b) return;
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  OneSignalDeferred.push(async function (OneSignal) {
+    try {
+      if (b.dataset.act === "type") {
+        const t = b.dataset.type;
+        await setTypePref(OneSignal, t, !typeOn(t));
+      } else if (b.dataset.act === "event") {
+        await setEventFollow(OneSignal, EVENTS[+b.dataset.idx], false);
+      } else if (b.dataset.act === "masjid") {
+        const e = EVENTS[+b.dataset.idx];
+        const mk = masjidId(e.key || e.masjid);
+        await setMasjidFollow(OneSignal, mk, !masjidIsFollowed(mk));
+      }
+    } catch (err) {}
+    renderSettings();
+    paintBells();
+  });
+});
+document.getElementById("setBtn").onclick = openSettings;
+document.getElementById("setClose").onclick = () => document.getElementById("setOverlay").classList.remove("open");
+document.getElementById("setOverlay").addEventListener("click", ev => {
+  if (ev.target.id === "setOverlay") ev.target.classList.remove("open");
+});
 
 // Regions: West Yorkshire is built in; Leicester (and any others) come from events.json, written by the calendar script
 let region = "West Yorkshire";
@@ -438,58 +554,11 @@ function openDetail(e) {
     html += `<div class="row2"><b>Where</b><span>Online (Zoom)</span></div>`;
   }
   html += `<p>${esc(e.desc)}</p>`;
-  if (notifySupported) html += reminderBar(e);
   html += `<div class="src">Source: ${esc(e.src)}. Times may change, so check with the masjid before attending.</div>`;
   document.getElementById("detail").innerHTML = html;
   document.getElementById("overlay").classList.add("open");
-  if (notifySupported) wireReminders(e);
 }
 
-// Reminder tags: one per event and one per masjid. The hourly job reads these to decide who gets an alert.
-function tagSafe(s) {
-  return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-}
-function eventTag(e) { return "ev_" + tagSafe(e.masjid + "_" + e.date + "_" + e.start); }
-function masjidTag(e) { return "m_" + tagSafe(e.key || e.masjid); }
-
-function reminderBar(e) {
-  return `<div class="rem"><button type="button" class="rem-btn" id="remBtn">Remind me</button>` +
-         `<button type="button" class="rem-btn" id="remMasjid">Remind me about all ${esc(MASJIDS[e.masjid].name)} events</button></div>` +
-         `<div class="rem-status" id="remStatus"></div>`;
-}
-
-function wireReminders(e) {
-  const remBtn = document.getElementById("remBtn");
-  const remMasjid = document.getElementById("remMasjid");
-  const st = document.getElementById("remStatus");
-  const evTag = eventTag(e), mTag = masjidTag(e);
-  const masjidName = MASJIDS[e.masjid].name;
-  window.OneSignalDeferred = window.OneSignalDeferred || [];
-  OneSignalDeferred.push(async function (OneSignal) {
-    let tags = {};
-    try { tags = (await OneSignal.User.getTags()) || {}; } catch (err) {}
-    const paint = () => {
-      remBtn.textContent = tags[evTag] ? "Reminder on (tap to turn off)" : "Remind me";
-      remMasjid.textContent = tags[mTag] ? `All ${masjidName} reminders on (tap to turn off)` : `Remind me about all ${masjidName} events`;
-    };
-    paint();
-    // Asks for permission first if this device hasn't subscribed yet; must run from a tap
-    const ensureSub = async () => {
-      if (OneSignal.User.PushSubscription.optedIn) return true;
-      await OneSignal.Notifications.requestPermission();
-      return OneSignal.User.PushSubscription.optedIn;
-    };
-    const toggle = async (tag, btn) => {
-      if (!(await ensureSub())) { st.textContent = "Turn on notifications first (tap Get notifications on the main page)."; return; }
-      if (tags[tag]) { await OneSignal.User.removeTag(tag); delete tags[tag]; }
-      else { await OneSignal.User.addTag(tag, "1"); tags[tag] = "1"; }
-      paint();
-      st.textContent = "";
-    };
-    remBtn.onclick = () => toggle(evTag, remBtn);
-    remMasjid.onclick = () => toggle(mTag, remMasjid);
-  });
-}
 
 function closeDetail() {
   document.getElementById("overlay").classList.remove("open");
@@ -568,11 +637,11 @@ function render() {
         `</div>`;
       const bell = document.createElement("button");
       bell.type = "button";
-      bell.className = "bell" + (reminderTags[eventTag(e)] ? " on" : "");
+      bell.className = "bell" + (eventIsFollowed(eventId(e)) ? " on" : "");
       bell.textContent = "🔔";
       bell.setAttribute("aria-label", "Remind me");
-      bell.dataset.tag = eventTag(e);
-      bell.addEventListener("click", ev => { ev.stopPropagation(); toggleEventBell(e, bell); });
+      bell.dataset.id = eventId(e);
+      bell.addEventListener("click", ev => { ev.stopPropagation(); toggleEventBell(e); });
       row.appendChild(bell);
       row.addEventListener("click", () => openDetail(e));
       card.appendChild(row);
