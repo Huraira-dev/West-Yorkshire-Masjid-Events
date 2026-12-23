@@ -102,6 +102,7 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
 .region-menu{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .region-menu[hidden]{display:none}
 .region-menu button{padding:6px 12px;border:1px solid #ccc;border-radius:16px;background:#fff;cursor:pointer}
+.arch-btn{display:block;width:100%;background:none;border:1px dashed #0b3b35;border-radius:10px;padding:10px;margin:0 0 12px;color:#0b3b35;font-weight:700;font-size:13px;cursor:pointer;font-family:inherit}
 </style>
 </head>
 <body>
@@ -181,6 +182,7 @@ const MORNING_HOURS = [8, 9, 10, 11, 12]; // morning alert times on offer (must 
 const DEFAULT_MORNING = 10;
 const BEFORE_OPTIONS = [5, 10, 15, 30, 45, 60]; // minutes before the start (must match send_reminders.py)
 const DEFAULT_BEFORE = [60];
+const FEEDBACK_EMAIL = ""; // address for the feedback button in settings
 function morningHour() { const h = parseInt(reminderTags.am_hour, 10); return MORNING_HOURS.includes(h) ? h : DEFAULT_MORNING; }
 function beforeList() {
   if (reminderTags.before === undefined) return DEFAULT_BEFORE.slice();
@@ -391,6 +393,10 @@ function renderSettings() {
     const on = masjidIsFollowed(mk);
     html += `<div class="set-row"><span>${esc(MASJIDS[e.masjid].name)}</span><button type="button" class="set-btn${on ? " on" : ""}" data-act="masjid" data-idx="${i}">${on ? "On" : "Off"}</button></div>`;
   }
+  html += `<div class="set-sec">Feedback</div>`;
+  html += FEEDBACK_EMAIL
+    ? `<div class="set-row"><span>Tell us what to improve, or report a problem.</span><a class="set-btn on" href="mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent("Masjid events feedback")}">Send feedback</a></div>`
+    : `<div class="set-empty">Feedback button not set up yet.</div>`;
   document.getElementById("setBody").innerHTML = html;
 }
 document.getElementById("setBody").addEventListener("change", ev => {
@@ -651,11 +657,17 @@ function renderMini() {
   document.getElementById("mini").innerHTML = html;
 }
 
+let archiveOpen = false; // whether "earlier this week" is expanded
+
 function render() {
   const today = todayIso();
   const days = [...Array(7)].map((_, i) => addDays(weekStart, i));
-  const shownDays = dayFilter ? days.filter(d => d === dayFilter) : days;
+  const thisWeek = weekStart === mondayOf(today);
+  // On the current week, days before today sit in the archive so today's card comes first
+  const past = (thisWeek && !dayFilter) ? days.filter(d => d < today) : [];
+  const shownDays = dayFilter ? days.filter(d => d === dayFilter) : days.filter(d => !past.includes(d));
   const end = days[6];
+  const countFor = day => EVENTS.filter(e => e.date === day && selected.has(e.masjid)).length;
 
   renderMini();
 
@@ -667,7 +679,7 @@ function render() {
   if (clearBtn) clearBtn.onclick = () => { dayFilter = null; render(); };
   let shown = 0;
 
-  shownDays.forEach(day => {
+  const addCard = (day, target) => {
     const items = EVENTS
       .filter(e => e.date === day && selected.has(e.masjid))
       .sort((a, b) => a.start.localeCompare(b.start));
@@ -704,14 +716,31 @@ function render() {
       row.addEventListener("click", () => openDetail(e));
       card.appendChild(row);
     });
-    box.appendChild(card);
-  });
+    target.appendChild(card);
+  };
+
+  // Archive: earlier days this week, collapsed by default
+  const pastCount = past.reduce((n, d) => n + countFor(d), 0);
+  if (pastCount) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "arch-btn";
+    btn.textContent = (archiveOpen ? "Hide" : "Show") + " earlier this week (" + pastCount + ")";
+    btn.onclick = () => { archiveOpen = !archiveOpen; render(); };
+    box.appendChild(btn);
+    if (archiveOpen) past.forEach(d => addCard(d, box));
+  }
+
+  shownDays.forEach(day => addCard(day, box));
 
   if (shown === 0) {
     const msg = selected.size === 0
       ? (favourites.size ? "No masjids selected. Tick a masjid above to see its events." : "No favourites yet. Tap ☆ next to a masjid to add it.")
       : "No events listed for this week.";
-    box.innerHTML = `<div class="empty">${msg}</div>`;
+    const em = document.createElement("div");
+    em.className = "empty";
+    em.innerHTML = msg;
+    box.appendChild(em);
   }
 }
 
