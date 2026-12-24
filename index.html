@@ -141,6 +141,8 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
   </div>
 </div>
 
+<div class="overlay" id="evOverlay"><div class="sheet" id="evSheet"><button class="close" id="evClose" type="button" aria-label="Close">&times;</button><div id="evBody"></div></div></div>
+
 <script>
 const ADDR = {};
 
@@ -178,94 +180,140 @@ const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 const needsInstall = isIOS && !isStandalone; // iPhone only allows notifications from the Home Screen app
 const INSTALL_TEXT = "Add the app to your Home Screen to get reminders: tap Share, then Add to Home Screen, then open the new icon.";
 let reminderTags = {}; // this device's OneSignal tags, loaded from OneSignal
-const MORNING_HOURS = [8, 9, 10, 11, 12]; // morning alert times on offer (must match send_reminders.py)
-const DEFAULT_MORNING = 10;
-const BEFORE_OPTIONS = [5, 10, 15, 30, 45, 60]; // minutes before the start (must match send_reminders.py)
-const DEFAULT_BEFORE = [60];
-let emailMsg = ""; // message shown under the email box in settings
-let installOpen = false; // whether the "How to install" section stays open across re-renders
-const FEEDBACK_EMAIL = ""; // address for the feedback button in settings
-function morningHour() { const h = parseInt(reminderTags.am_hour, 10); return MORNING_HOURS.includes(h) ? h : DEFAULT_MORNING; }
-function beforeList() {
-  if (reminderTags.before === undefined) return DEFAULT_BEFORE.slice();
-  return reminderTags.before.split(",").map(Number).filter(n => BEFORE_OPTIONS.includes(n));
+let emailMsg = "";
+let installOpen = false;
+const FEEDBACK_EMAIL = "";
+// Times must match send_reminders.py. Day-of times are HHMM; before-times are minutes.
+const DAY_TIMES = [800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 830];
+const BEFORE_OPTIONS = [5, 10, 15, 30, 45, 60, 120, 180, 360, 720, 1440, 2880, 10080];
+const DEFAULT_DAY = "830";
+const DEFAULT_BEFORE = "45";
+// Alert names: am<hour> on the hour, am<HHMM> for half-hours, b<minutes> before the start
+function alertName(hhmm) {
+  const hh = Math.floor(hhmm / 100), mm = hhmm % 100;
+  return mm === 0 ? "am" + hh : "am" + hhmm;
 }
-// Alert types: am<hour> = morning alert at that hour, b<minutes> = alert that many minutes before the start
-function alertTypes() { return ["am" + morningHour(), ...beforeList().map(m => "b" + m)]; }
-
-// Tags: ev_<type>_<event> and m_<type>_<masjid> mean that alert type is on for that event or masjid.
-// pref_am = "0" means morning alerts are switched off. The reminder job reads these tags.
+const ALL_ALERTS = [...DAY_TIMES.map(alertName), ...BEFORE_OPTIONS.map(m => "b" + m)];
+function clock(hhmm) {
+  return t12(String(Math.floor(hhmm / 100)).padStart(2, "0") + ":" + String(hhmm % 100).padStart(2, "0"));
+}
+function alertLabel(a) {
+  if (a[0] === "a") {
+    const n = +a.slice(2);
+    return clock(n < 24 ? n * 100 : n) + " on the day";
+  }
+  const m = +a.slice(1);
+  if (m < 60) return m + " min before";
+  if (m < 1440) return m / 60 + (m / 60 === 1 ? " hour" : " hours") + " before";
+  return m / 1440 + (m / 1440 === 1 ? " day" : " days") + " before";
+}
+// Defaults from Settings, unless this device has set them
+function defaultAlerts() {
+  const d = reminderTags.def_day === undefined ? DEFAULT_DAY : reminderTags.def_day;
+  const b = reminderTags.def_before === undefined ? DEFAULT_BEFORE : reminderTags.def_before;
+  const out = [];
+  if (d !== "-") out.push(alertName(+d));
+  if (b !== "-") out.push("b" + (+b));
+  return out;
+}
 function tagSafe(s) {
   return String(s).toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
 }
 function eventId(e) { return tagSafe(e.masjid + "_" + e.date + "_" + e.start); }
 function masjidId(key) { return tagSafe(key); }
-function typeOn(t) { return t[0] === "a" ? reminderTags.pref_am !== "0" : true; }
-function eventIsFollowed(id) { return alertTypes().some(t => reminderTags["ev_" + t + "_" + id]); }
-function masjidIsFollowed(mk) { return alertTypes().some(t => reminderTags["m_" + t + "_" + mk]); }
+// Per-event state: fe_<event> = followed; cfg_<event> = "+alert" (extra) or "-alert" (default switched off)
+function eventFollowed(id) { return reminderTags["fe_" + id] === "1"; }
+function eventIsFollowed(id) { return eventFollowed(id); }
+function eventAlerts(id) {
+  const set = new Set(defaultAlerts());
+  for (const c of (reminderTags["cfg_" + id] || "").split(",").filter(Boolean)) {
+    if (c[0] === "+") set.add(c.slice(1)); else set.delete(c.slice(1));
+  }
+  return set;
+}
+function masjidIsFollowed(mk) { return ALL_ALERTS.some(a => reminderTags["m_" + a + "_" + mk]); }
+function followedIds() {
+  return Object.keys(reminderTags).filter(k => k.startsWith("fe_") && reminderTags[k] === "1").map(k => k.slice(3));
+}
+function followedMasjids() {
+  const out = new Set();
+  for (const k of Object.keys(reminderTags)) {
+    const m = k.match(/^m_(?:am\d+|b\d+)_(.+)$/);
+    if (m) out.add(m[1]);
+  }
+  return [...out];
+}
 
 // value null removes the tag; otherwise it is set on OneSignal and in reminderTags
 async function setTagValue(OneSignal, tag, value) {
   if (value === null) {
     if (reminderTags[tag] !== undefined) { await OneSignal.User.removeTag(tag); delete reminderTags[tag]; }
-  } else {
+  } else if (reminderTags[tag] !== value) {
     await OneSignal.User.addTag(tag, value);
     reminderTags[tag] = value;
   }
 }
-async function setEventFollow(OneSignal, e, on) {
-  const id = eventId(e);
-  for (const t of alertTypes()) await setTagValue(OneSignal, "ev_" + t + "_" + id, on && typeOn(t) ? "1" : null);
+// Writes the ev_<alert>_<event> tags the reminder job reads, from this event's settings
+async function syncEvent(OneSignal, id) {
+  const want = eventFollowed(id) ? eventAlerts(id) : new Set();
+  for (const a of ALL_ALERTS) await setTagValue(OneSignal, "ev_" + a + "_" + id, want.has(a) ? "1" : null);
+}
+async function setEventFollow(OneSignal, id, on) {
+  await setTagValue(OneSignal, "fe_" + id, on ? "1" : null);
+  if (!on) await setTagValue(OneSignal, "cfg_" + id, null);
+  await syncEvent(OneSignal, id);
+}
+async function setEventAlertOn(OneSignal, id, a, on) {
+  const isDefault = defaultAlerts().includes(a);
+  const list = (reminderTags["cfg_" + id] || "").split(",").filter(c => c && c.slice(1) !== a);
+  if (on && !isDefault) list.push("+" + a);
+  if (!on && isDefault) list.push("-" + a);
+  await setTagValue(OneSignal, "cfg_" + id, list.join(",") || null);
+  await syncEvent(OneSignal, id);
 }
 async function setMasjidFollow(OneSignal, mk, on) {
-  for (const t of alertTypes()) await setTagValue(OneSignal, "m_" + t + "_" + mk, on && typeOn(t) ? "1" : null);
+  const want = on ? defaultAlerts() : [];
+  for (const a of ALL_ALERTS) await setTagValue(OneSignal, "m_" + a + "_" + mk, want.includes(a) ? "1" : null);
 }
-function followedKeys() {
-  const set = new Set();
-  for (const tag of Object.keys(reminderTags)) {
-    const m = tag.match(/^(ev|m)_(?:am\d+|b\d+)_(.+)$/);
-    if (m) set.add(m[1] + "|" + m[2]);
-  }
-  return set;
+// Changing a default re-applies it to every followed event and masjid
+async function setDefault(OneSignal, key, value) {
+  await setTagValue(OneSignal, key, value);
+  for (const id of followedIds()) await syncEvent(OneSignal, id);
+  for (const mk of followedMasjids()) await setMasjidFollow(OneSignal, mk, true);
 }
-// Adds (on) or removes (off) one alert type for every followed event and masjid
-async function applyType(OneSignal, t, on, followed) {
-  for (const f of followed) {
-    const [kind, id] = f.split("|");
-    await setTagValue(OneSignal, kind + "_" + t + "_" + id, on ? "1" : null);
-  }
-}
-async function setMorningOn(OneSignal, on) {
-  await setTagValue(OneSignal, "pref_am", on ? null : "0");
-  await applyType(OneSignal, "am" + morningHour(), on, followedKeys());
-}
-async function setMorningHour(OneSignal, h) {
-  const old = "am" + morningHour(), nu = "am" + h;
-  if (old === nu) return;
-  const f = followedKeys();
-  await applyType(OneSignal, old, false, f);
-  await setTagValue(OneSignal, "am_hour", String(h));
-  await applyType(OneSignal, nu, typeOn(nu), f);
-}
-async function setBefore(OneSignal, list) {
-  const old = beforeList(), f = followedKeys();
-  for (const m of old) if (!list.includes(m)) await applyType(OneSignal, "b" + m, false, f);
-  for (const m of list) if (!old.includes(m)) await applyType(OneSignal, "b" + m, true, f);
-  await setTagValue(OneSignal, "before", list.length ? list.join(",") : "-");
-}
-// Converts the first versions' tags (ev_am_/m_am_ = 8am morning, ev_1h_/m_1h_ = 1 hour before) to the current types
-async function migrateOldTags(OneSignal) {
+// Converts tags from earlier versions to the current format, once
+async function migrateLegacy(OneSignal) {
   for (const tag of Object.keys(reminderTags)) {
     const old = tag.match(/^(ev|m)_(am|1h)_(.+)$/);
     if (!old) continue;
-    const nu = old[2] === "am" ? "am8" : "b60";
-    if (old[2] === "am" && reminderTags.am_hour === undefined) await setTagValue(OneSignal, "am_hour", "8");
-    if (typeOn(nu)) await setTagValue(OneSignal, old[1] + "_" + nu + "_" + old[3], "1");
+    await setTagValue(OneSignal, old[1] + "_" + (old[2] === "am" ? "am8" : "b60") + "_" + old[3], "1");
     await setTagValue(OneSignal, tag, null);
   }
-  if (reminderTags.before === undefined && reminderTags.pref_1h === "0") await setTagValue(OneSignal, "before", "-");
+  if (reminderTags.def_day === undefined && (reminderTags.pref_am !== undefined || reminderTags.am_hour !== undefined || reminderTags.before !== undefined)) {
+    const hour = parseInt(reminderTags.am_hour, 10);
+    const dayValue = reminderTags.pref_am === "0" ? "-" : String((hour >= 8 && hour <= 12 ? hour : 10) * 100);
+    await setTagValue(OneSignal, "def_day", dayValue);
+    const before = reminderTags.before;
+    await setTagValue(OneSignal, "def_before", before === undefined ? "60" : before === "-" ? "-" : before.split(",")[0]);
+  }
+  const legacyIds = new Set();
+  for (const k of Object.keys(reminderTags)) {
+    const m = k.match(/^ev_(am\d+|b\d+)_(.+)$/);
+    if (m && !reminderTags["fe_" + m[2]]) legacyIds.add(m[2]);
+  }
+  for (const id of legacyIds) {
+    const present = new Set(Object.keys(reminderTags)
+      .filter(k => k.startsWith("ev_") && k.endsWith("_" + id))
+      .map(k => k.slice(3, k.length - id.length - 1)));
+    const defaults = new Set(defaultAlerts());
+    const cfg = [
+      ...[...present].filter(a => !defaults.has(a)).map(a => "+" + a),
+      ...[...defaults].filter(a => !present.has(a)).map(a => "-" + a)
+    ];
+    await setTagValue(OneSignal, "cfg_" + id, cfg.join(",") || null);
+    await setTagValue(OneSignal, "fe_" + id, "1");
+  }
 }
-
 
 function refreshNotifyStatus() {
   const btn = document.getElementById("notifyBtn");
@@ -280,7 +328,7 @@ function refreshNotifyStatus() {
     const on = OneSignal.User.PushSubscription.optedIn;
     try {
       reminderTags = (await OneSignal.User.getTags()) || {};
-      await migrateOldTags(OneSignal);
+      await migrateLegacy(OneSignal);
     } catch (err) {}
     setNotifyStatus(on ? "Reminders on" : "Pending notifications permission", on ? "ok" : "pending");
     btn.textContent = "Turn on notifications";
@@ -308,7 +356,7 @@ refreshNotifyStatus();
 
 // Bell on each event card
 function paintBells() {
-  document.querySelectorAll(".bell").forEach(b => b.classList.toggle("on", eventIsFollowed(b.dataset.id)));
+  document.querySelectorAll(".bell").forEach(b => b.classList.toggle("on", eventFollowed(b.dataset.id)));
 }
 let popTimer = null;
 function showPop(html) {
@@ -345,11 +393,15 @@ function toggleEventBell(e) {
         await OneSignal.Notifications.requestPermission();
         if (!OneSignal.User.PushSubscription.optedIn) { refreshNotifyStatus(); return; }
       }
-      const on = !eventIsFollowed(eventId(e));
-      await setEventFollow(OneSignal, e, on);
+      const id = eventId(e);
+      await setEventFollow(OneSignal, id, !eventFollowed(id));
       paintBells();
-      if (on) showMasjidPop(e);
-      else document.getElementById("remPop").classList.remove("show");
+      if (eventFollowed(id)) {
+        const pop = showPop(`<span>Reminders on</span><button type="button" class="pop-btn">Manage</button>`);
+        pop.querySelector(".pop-btn").onclick = () => openEventPanel(e);
+      } else {
+        document.getElementById("remPop").classList.remove("show");
+      }
       refreshNotifyStatus();
     } catch (err) {
       showPop("Error: " + esc(err.message));
@@ -357,33 +409,94 @@ function toggleEventBell(e) {
   });
 }
 
-// Settings panel: alert types, followed events and masjids, all in one place
+// Per-event reminder panel: opened from the bell or the event details
+let currentEvent = null;
+function openEventPanel(e) {
+  currentEvent = e;
+  renderEventPanel();
+  document.getElementById("evOverlay").classList.add("open");
+}
+function renderEventPanel() {
+  const e = currentEvent;
+  if (!e) return;
+  const id = eventId(e);
+  const on = eventFollowed(id);
+  const when = fmt(e.date, { weekday: "short", day: "numeric", month: "short" }) + ", " + t12(e.start);
+  let html = `<h2>${esc(e.title)}</h2><div class="sp">${esc(when)}</div>`;
+  html += `<div class="set-row"><span>Reminders for this event</span><button type="button" class="set-btn${on ? " on" : ""}" data-ev="follow">${on ? "On" : "Off"}</button></div>`;
+  if (on) {
+    const have = eventAlerts(id);
+    const defaults = defaultAlerts();
+    const rows = ALL_ALERTS.filter(a => defaults.includes(a) || have.has(a));
+    html += `<div class="set-sec">Reminders</div>`;
+    if (!rows.length) html += `<div class="set-empty">No reminders for this event.</div>`;
+    for (const a of rows) {
+      const isOn = have.has(a);
+      html += `<div class="set-row"><span>${esc(alertLabel(a))}${defaults.includes(a) ? "" : "<small> (added)</small>"}</span><button type="button" class="set-btn${isOn ? " on" : ""}" data-ev="alert" data-a="${a}">${isOn ? "On" : "Off"}</button></div>`;
+    }
+    const quick = ["am830", "b45", "b60", "b1440"].filter(a => !rows.includes(a));
+    if (quick.length) {
+      html += `<div class="set-sec">Quick add</div><div class="set-row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px">` +
+        quick.map(a => `<button type="button" class="set-btn" data-ev="quick" data-a="${a}">${esc(alertLabel(a))}</button>`).join("") + `</div>`;
+    }
+    const options = ALL_ALERTS.filter(a => !rows.includes(a));
+    if (options.length) {
+      html += `<div class="set-sec">Add another</div><div class="set-row"><span><select id="evAdd">${options.map(a => `<option value="${a}">${esc(alertLabel(a))}</option>`).join("")}</select></span><button type="button" class="set-btn on" data-ev="add">Add</button></div>`;
+    }
+  }
+  document.getElementById("evBody").innerHTML = html;
+}
+document.getElementById("evBody").addEventListener("click", ev => {
+  const b = ev.target.closest("button[data-ev]");
+  if (!b || !currentEvent) return;
+  const e = currentEvent, id = eventId(e), kind = b.dataset.ev;
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  OneSignalDeferred.push(async function (OneSignal) {
+    try {
+      if (kind === "follow") {
+        if (!eventFollowed(id) && !OneSignal.User.PushSubscription.optedIn) {
+          await OneSignal.Notifications.requestPermission();
+          if (!OneSignal.User.PushSubscription.optedIn) { refreshNotifyStatus(); return; }
+        }
+        await setEventFollow(OneSignal, id, !eventFollowed(id));
+      } else if (kind === "alert") {
+        await setEventAlertOn(OneSignal, id, b.dataset.a, !eventAlerts(id).has(b.dataset.a));
+      } else if (kind === "quick") {
+        await setEventAlertOn(OneSignal, id, b.dataset.a, true);
+      } else if (kind === "add") {
+        await setEventAlertOn(OneSignal, id, document.getElementById("evAdd").value, true);
+      }
+    } catch (err) {}
+    paintBells();
+    renderEventPanel();
+    refreshNotifyStatus();
+  });
+});
+document.getElementById("evClose").onclick = () => document.getElementById("evOverlay").classList.remove("open");
+document.getElementById("evOverlay").addEventListener("click", ev => {
+  if (ev.target.id === "evOverlay") ev.target.classList.remove("open");
+});
+
+// Settings panel: default reminders, followed events, masjids, email
 function openSettings() {
   renderSettings();
   document.getElementById("setOverlay").classList.add("open");
 }
 function renderSettings() {
-  let html = `<h2>Notifications</h2><div class="set-sec">Morning of the event</div>`;
-  const hour = morningHour(), mOn = typeOn("am" + hour);
-  html += `<div class="set-row"><span><select data-act="amhour">${MORNING_HOURS.map(h => `<option value="${h}"${h === hour ? " selected" : ""}>${t12(String(h).padStart(2, "0") + ":00")}</option>`).join("")}</select></span><button type="button" class="set-btn${mOn ? " on" : ""}" data-act="am">${mOn ? "On" : "Off"}</button></div>`;
-  html += `<div class="set-sec">Before the event</div>`;
-  const list = beforeList();
-  if (!list.length) html += `<div class="set-empty">No alerts before the event.</div>`;
-  for (const m of list) {
-    html += `<div class="set-row"><span><select data-act="editbefore" data-old="${m}">${BEFORE_OPTIONS.map(o => `<option value="${o}"${o === m ? " selected" : ""}>${o} minutes before</option>`).join("")}</select></span><button type="button" class="set-btn" data-act="rm" data-min="${m}">Remove</button></div>`;
-  }
-  if (list.length < BEFORE_OPTIONS.length) html += `<div class="set-row"><span></span><button type="button" class="set-btn" data-act="addbefore">+ Add alert</button></div>`;
-  const seen = new Set();
-  const followed = [];
-  EVENTS.forEach((e, i) => {
-    const id = eventId(e);
-    if (!seen.has(id) && eventIsFollowed(id)) { seen.add(id); followed.push({ e, i }); }
-  });
+  const d = reminderTags.def_day === undefined ? DEFAULT_DAY : reminderTags.def_day;
+  const b = reminderTags.def_before === undefined ? DEFAULT_BEFORE : reminderTags.def_before;
+  let html = `<h2>Notifications</h2><div class="set-sec">Default reminders</div>`;
+  html += `<div class="set-empty">These apply to every event you follow. You can change them for one event.</div>`;
+  html += `<div class="set-row"><span>On the day</span><select data-act="defday"><option value="-"${d === "-" ? " selected" : ""}>Off</option>` +
+    DAY_TIMES.map(t => `<option value="${t}"${String(t) === d ? " selected" : ""}>${clock(t)}</option>`).join("") + `</select></div>`;
+  html += `<div class="set-row"><span>Before the start</span><select data-act="defbefore"><option value="-"${b === "-" ? " selected" : ""}>Off</option>` +
+    BEFORE_OPTIONS.map(m => `<option value="${m}"${String(m) === b ? " selected" : ""}>${esc(alertLabel("b" + m))}</option>`).join("") + `</select></div>`;
   html += `<div class="set-sec">Events you follow</div>`;
+  const followed = followedIds().map(id => EVENTS.find(e => eventId(e) === id)).filter(Boolean);
   if (!followed.length) html += `<div class="set-empty">No events followed yet. Tap the bell on an event.</div>`;
-  for (const { e, i } of followed) {
+  for (const e of followed) {
     const when = fmt(e.date, { weekday: "short", day: "numeric", month: "short" }) + ", " + t12(e.start);
-    html += `<div class="set-row"><span>${esc(e.title)}<br><small>${esc(when)}</small></span><button type="button" class="set-btn on" data-act="event" data-idx="${i}">On</button></div>`;
+    html += `<div class="set-row"><span>${esc(e.title)}<br><small>${esc(when)}</small></span><button type="button" class="set-btn on" data-act="manage" data-id="${esc(eventId(e))}">Manage</button></div>`;
   }
   const masjids = new Map();
   EVENTS.forEach((e, i) => {
@@ -420,30 +533,25 @@ document.getElementById("setBody").addEventListener("change", ev => {
   window.OneSignalDeferred = window.OneSignalDeferred || [];
   OneSignalDeferred.push(async function (OneSignal) {
     try {
-      if (s.dataset.act === "amhour") {
-        await setMorningHour(OneSignal, +s.value);
-      } else if (s.dataset.act === "editbefore") {
-        const list = beforeList().filter(m => m !== +s.dataset.old && m !== +s.value);
-        await setBefore(OneSignal, [...list, +s.value].sort((a, b) => a - b));
-      }
+      if (s.dataset.act === "defday") await setDefault(OneSignal, "def_day", s.value);
+      else if (s.dataset.act === "defbefore") await setDefault(OneSignal, "def_before", s.value);
     } catch (err) {}
+    paintBells();
     renderSettings();
   });
 });
 document.getElementById("setBody").addEventListener("click", ev => {
   const b = ev.target.closest("button[data-act]");
   if (!b) return;
+  if (b.dataset.act === "manage") {
+    const e = EVENTS.find(x => eventId(x) === b.dataset.id);
+    if (e) openEventPanel(e);
+    return;
+  }
   window.OneSignalDeferred = window.OneSignalDeferred || [];
   OneSignalDeferred.push(async function (OneSignal) {
     try {
-      if (b.dataset.act === "am") {
-        await setMorningOn(OneSignal, !typeOn("am" + morningHour()));
-      } else if (b.dataset.act === "addbefore") {
-        const next = BEFORE_OPTIONS.find(m => !beforeList().includes(m));
-        if (next) await setBefore(OneSignal, [...beforeList(), next].sort((a, b) => a - b));
-      } else if (b.dataset.act === "rm") {
-        await setBefore(OneSignal, beforeList().filter(m => m !== +b.dataset.min));
-      } else if (b.dataset.act === "email") {
+      if (b.dataset.act === "email") {
         const v = (document.getElementById("emailIn")?.value || "").trim();
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) {
           emailMsg = "Please enter a valid email address.";
@@ -459,8 +567,6 @@ document.getElementById("setBody").addEventListener("click", ev => {
         try { if (v) await OneSignal.User.removeEmail(v); } catch (err) {}
         localStorage.removeItem("masjidEmail");
         emailMsg = "Email removed.";
-      } else if (b.dataset.act === "event") {
-        await setEventFollow(OneSignal, EVENTS[+b.dataset.idx], false);
       } else if (b.dataset.act === "masjid") {
         const e = EVENTS[+b.dataset.idx];
         const mk = masjidId(e.key || e.masjid);
@@ -648,9 +754,11 @@ function openDetail(e) {
   } else {
     html += `<div class="row2"><b>Where</b><span>Online (Zoom)</span></div>`;
   }
+  html += `<div class="row2"><b>Alerts</b><span><button type="button" class="rem-btn" data-manage="1">Manage reminders for this event</button></span></div>`;
   html += `<p>${esc(e.desc)}</p>`;
   html += `<div class="src">Source: ${esc(e.src)}. Times may change, so check with the masjid before attending.</div>`;
   document.getElementById("detail").innerHTML = html;
+  document.querySelector("#detail [data-manage]").onclick = () => openEventPanel(e);
   document.getElementById("overlay").classList.add("open");
 }
 
