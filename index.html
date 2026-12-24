@@ -752,10 +752,9 @@ function openDetail(e) {
   } else {
     html += `<div class="row2"><b>Where</b><span>Online (Zoom)</span></div>`;
   }
-  html += `<div class="row2"><b>Alerts</b><span><button type="button" class="rem-btn" data-manage="1">Manage reminders for this event</button></span></div>`;
+  html += `<div class="row2"><b>Alerts</b><span><button type="button" class="rem-btn" data-manage="1" aria-label="Manage reminders for this event" style="font-size:20px;line-height:1">🔔</button></span></div>`;
   html += `<p>${esc(e.desc)}</p>`;
-  html += `<div class="src">Source: ${esc(e.src)}. Times may change, so check with the masjid before attending.</div>`;
-  document.getElementById("detail").innerHTML = html;
+    document.getElementById("detail").innerHTML = html;
   document.querySelector("#detail [data-manage]").onclick = () => openEventPanel(e);
   document.getElementById("overlay").classList.add("open");
 }
