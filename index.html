@@ -420,31 +420,31 @@ function renderEventPanel() {
   const e = currentEvent;
   if (!e) return;
   const id = eventId(e);
-  const on = eventFollowed(id);
+  const have = eventAlerts(id);
+  const defaults = defaultAlerts();
+  const rows = ALL_ALERTS.filter(a => defaults.includes(a) || have.has(a));
   const when = fmt(e.date, { weekday: "short", day: "numeric", month: "short" }) + ", " + t12(e.start);
   let html = `<h2>${esc(e.title)}</h2><div class="sp">${esc(when)}</div>`;
-  html += `<div class="set-row"><span>Reminders for this event</span><button type="button" class="set-btn${on ? " on" : ""}" data-ev="follow">${on ? "On" : "Off"}</button></div>`;
-  if (on) {
-    const have = eventAlerts(id);
-    const defaults = defaultAlerts();
-    const rows = ALL_ALERTS.filter(a => defaults.includes(a) || have.has(a));
-    html += `<div class="set-sec">Reminders</div>`;
-    if (!rows.length) html += `<div class="set-empty">No reminders for this event.</div>`;
-    for (const a of rows) {
-      const isOn = have.has(a);
-      html += `<div class="set-row"><span>${esc(alertLabel(a))}${defaults.includes(a) ? "" : "<small> (added)</small>"}</span><button type="button" class="set-btn${isOn ? " on" : ""}" data-ev="alert" data-a="${a}">${isOn ? "On" : "Off"}</button></div>`;
-    }
-    const quick = ["am830", "b45", "b60", "b1440"].filter(a => !rows.includes(a));
-    if (quick.length) {
-      html += `<div class="set-sec">Quick add</div><div class="set-row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px">` +
-        quick.map(a => `<button type="button" class="set-btn" data-ev="quick" data-a="${a}">${esc(alertLabel(a))}</button>`).join("") + `</div>`;
-    }
-    const options = ALL_ALERTS.filter(a => !rows.includes(a));
-    if (options.length) {
-      html += `<div class="set-sec">Add another</div><div class="set-row"><span><select id="evAdd">${options.map(a => `<option value="${a}">${esc(alertLabel(a))}</option>`).join("")}</select></span><button type="button" class="set-btn on" data-ev="add">Add</button></div>`;
-    }
+  html += `<div class="set-sec">Reminders</div>`;
+  if (!rows.length) html += `<div class="set-empty">No reminders. Add one below.</div>`;
+  for (const a of rows) {
+    const isOn = have.has(a);
+    html += `<div class="set-row"><span>${esc(alertLabel(a))}</span><button type="button" class="set-btn${isOn ? " on" : ""}" data-ev="alert" data-a="${a}">${isOn ? "On" : "Off"}</button></div>`;
+  }
+  const options = ALL_ALERTS.filter(a => !rows.includes(a));
+  if (options.length) {
+    const quick = ["am830", "b45", "b60", "b1440"].filter(a => options.includes(a));
+    html += `<div class="set-row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;border-bottom:none">` +
+      quick.map(a => `<button type="button" class="set-btn" data-ev="quick" data-a="${a}">${esc(alertLabel(a))}</button>`).join("") + `</div>`;
+    html += `<div class="set-row"><span><select id="evAdd">${options.map(a => `<option value="${a}">${esc(alertLabel(a))}</option>`).join("")}</select></span><button type="button" class="set-btn on" data-ev="add">Add</button></div>`;
   }
   document.getElementById("evBody").innerHTML = html;
+}
+// Turning a reminder on follows the event; turning the last one off unfollows it
+async function changeEventAlert(OneSignal, id, a, on) {
+  if (on && !eventFollowed(id)) await setEventFollow(OneSignal, id, true);
+  await setEventAlertOn(OneSignal, id, a, on);
+  if (!eventAlerts(id).size) await setEventFollow(OneSignal, id, false);
 }
 document.getElementById("evBody").addEventListener("click", ev => {
   const b = ev.target.closest("button[data-ev]");
@@ -453,18 +453,16 @@ document.getElementById("evBody").addEventListener("click", ev => {
   window.OneSignalDeferred = window.OneSignalDeferred || [];
   OneSignalDeferred.push(async function (OneSignal) {
     try {
-      if (kind === "follow") {
-        if (!eventFollowed(id) && !OneSignal.User.PushSubscription.optedIn) {
-          await OneSignal.Notifications.requestPermission();
-          if (!OneSignal.User.PushSubscription.optedIn) { refreshNotifyStatus(); return; }
-        }
-        await setEventFollow(OneSignal, id, !eventFollowed(id));
-      } else if (kind === "alert") {
-        await setEventAlertOn(OneSignal, id, b.dataset.a, !eventAlerts(id).has(b.dataset.a));
+      if (!OneSignal.User.PushSubscription.optedIn) {
+        await OneSignal.Notifications.requestPermission();
+        if (!OneSignal.User.PushSubscription.optedIn) { refreshNotifyStatus(); return; }
+      }
+      if (kind === "alert") {
+        await changeEventAlert(OneSignal, id, b.dataset.a, !eventAlerts(id).has(b.dataset.a));
       } else if (kind === "quick") {
-        await setEventAlertOn(OneSignal, id, b.dataset.a, true);
+        await changeEventAlert(OneSignal, id, b.dataset.a, true);
       } else if (kind === "add") {
-        await setEventAlertOn(OneSignal, id, document.getElementById("evAdd").value, true);
+        await changeEventAlert(OneSignal, id, document.getElementById("evAdd").value, true);
       }
     } catch (err) {}
     paintBells();
@@ -472,418 +470,3 @@ document.getElementById("evBody").addEventListener("click", ev => {
     refreshNotifyStatus();
   });
 });
-document.getElementById("evClose").onclick = () => document.getElementById("evOverlay").classList.remove("open");
-document.getElementById("evOverlay").addEventListener("click", ev => {
-  if (ev.target.id === "evOverlay") ev.target.classList.remove("open");
-});
-
-// Settings panel: default reminders, followed events, masjids, email
-function openSettings() {
-  renderSettings();
-  document.getElementById("setOverlay").classList.add("open");
-}
-function renderSettings() {
-  const d = reminderTags.def_day === undefined ? DEFAULT_DAY : reminderTags.def_day;
-  const b = reminderTags.def_before === undefined ? DEFAULT_BEFORE : reminderTags.def_before;
-  let html = `<h2>Notifications</h2><div class="set-sec">Default reminders</div>`;
-  html += `<div class="set-empty">These apply to every event you follow. You can change them for one event.</div>`;
-  html += `<div class="set-row"><span>On the day</span><select data-act="defday"><option value="-"${d === "-" ? " selected" : ""}>Off</option>` +
-    DAY_TIMES.map(t => `<option value="${t}"${String(t) === d ? " selected" : ""}>${clock(t)}</option>`).join("") + `</select></div>`;
-  html += `<div class="set-row"><span>Before the start</span><select data-act="defbefore"><option value="-"${b === "-" ? " selected" : ""}>Off</option>` +
-    BEFORE_OPTIONS.map(m => `<option value="${m}"${String(m) === b ? " selected" : ""}>${esc(alertLabel("b" + m))}</option>`).join("") + `</select></div>`;
-  html += `<div class="set-sec">Events you follow</div>`;
-  const followed = followedIds().map(id => EVENTS.find(e => eventId(e) === id)).filter(Boolean);
-  if (!followed.length) html += `<div class="set-empty">No events followed yet. Tap the bell on an event.</div>`;
-  for (const e of followed) {
-    const when = fmt(e.date, { weekday: "short", day: "numeric", month: "short" }) + ", " + t12(e.start);
-    html += `<div class="set-row"><span>${esc(e.title)}<br><small>${esc(when)}</small></span><button type="button" class="set-btn on" data-act="manage" data-id="${esc(eventId(e))}">Manage</button></div>`;
-  }
-  const masjids = new Map();
-  EVENTS.forEach((e, i) => {
-    const mk = masjidId(e.key || e.masjid);
-    if (!masjids.has(mk)) masjids.set(mk, { e, i });
-  });
-  html += `<div class="set-sec">Masjids</div>`;
-  for (const [mk, { e, i }] of masjids) {
-    const on = masjidIsFollowed(mk);
-    html += `<div class="set-row"><span>${esc(MASJIDS[e.masjid].name)}</span><button type="button" class="set-btn${on ? " on" : ""}" data-act="masjid" data-idx="${i}">${on ? "On" : "Off"}</button></div>`;
-  }
-  const savedEmail = localStorage.getItem("masjidEmail") || "";
-  html += `<div class="set-sec">Email updates</div>`;
-  if (savedEmail) {
-    html += `<div class="set-row"><span>${esc(savedEmail)}</span><button type="button" class="set-btn" data-act="emailoff">Remove</button></div>`;
-  } else {
-    html += `<div class="set-row"><span><input type="email" id="emailIn" placeholder="you@example.com" style="font:inherit;font-size:14px;padding:6px;border:1px solid #c9bd98;border-radius:6px;width:100%;box-sizing:border-box"></span><button type="button" class="set-btn on" data-act="email">Save</button></div>`;
-  }
-  if (emailMsg) html += `<div class="set-empty">${esc(emailMsg)}</div>`;
-  html += `<div class="set-empty">We only email you about the alerts you choose. You can remove your address here at any time.</div>`;
-  html += `<details class="set-sec"${installOpen ? " open" : ""} ontoggle="installOpen=this.open"><summary>How to install the app</summary><div class="set-empty" style="text-align:left">
-    <b>iPhone (Safari):</b> tap Share, then Add to Home Screen, then open the new icon.<br><br>
-    <b>Android (Chrome):</b> tap the ⋮ menu, then Install app or Add to Home screen.<br><br>
-    Installing lets reminders reach you on the lock screen.</div></details>`;
-  html += `<div class="set-sec">Feedback</div>`;
-  html += FEEDBACK_EMAIL
-    ? `<div class="set-row"><span>Tell us what to improve, or report a problem.</span><a class="set-btn on" href="mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent("Masjid events feedback")}">Send feedback</a></div>`
-    : `<div class="set-empty">Feedback button not set up yet.</div>`;
-  document.getElementById("setBody").innerHTML = html;
-}
-document.getElementById("setBody").addEventListener("change", ev => {
-  const s = ev.target.closest("select[data-act]");
-  if (!s) return;
-  window.OneSignalDeferred = window.OneSignalDeferred || [];
-  OneSignalDeferred.push(async function (OneSignal) {
-    try {
-      if (s.dataset.act === "defday") await setDefault(OneSignal, "def_day", s.value);
-      else if (s.dataset.act === "defbefore") await setDefault(OneSignal, "def_before", s.value);
-    } catch (err) {}
-    paintBells();
-    renderSettings();
-  });
-});
-document.getElementById("setBody").addEventListener("click", ev => {
-  const b = ev.target.closest("button[data-act]");
-  if (!b) return;
-  if (b.dataset.act === "manage") {
-    const e = EVENTS.find(x => eventId(x) === b.dataset.id);
-    if (e) openEventPanel(e);
-    return;
-  }
-  window.OneSignalDeferred = window.OneSignalDeferred || [];
-  OneSignalDeferred.push(async function (OneSignal) {
-    try {
-      if (b.dataset.act === "email") {
-        const v = (document.getElementById("emailIn")?.value || "").trim();
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) {
-          emailMsg = "Please enter a valid email address.";
-        } else {
-          try {
-            await OneSignal.User.addEmail(v);
-            localStorage.setItem("masjidEmail", v);
-            emailMsg = "Email saved.";
-          } catch (err) { emailMsg = "Couldn't save the email. Please try again."; }
-        }
-      } else if (b.dataset.act === "emailoff") {
-        const v = localStorage.getItem("masjidEmail") || "";
-        try { if (v) await OneSignal.User.removeEmail(v); } catch (err) {}
-        localStorage.removeItem("masjidEmail");
-        emailMsg = "Email removed.";
-      } else if (b.dataset.act === "masjid") {
-        const e = EVENTS[+b.dataset.idx];
-        const mk = masjidId(e.key || e.masjid);
-        await setMasjidFollow(OneSignal, mk, !masjidIsFollowed(mk));
-      }
-    } catch (err) {}
-    renderSettings();
-    paintBells();
-  });
-});
-document.getElementById("setBtn").onclick = openSettings;
-document.getElementById("setClose").onclick = () => document.getElementById("setOverlay").classList.remove("open");
-document.getElementById("setOverlay").addEventListener("click", ev => {
-  if (ev.target.id === "setOverlay") ev.target.classList.remove("open");
-});
-
-// Regions: West Yorkshire is built in; Leicester (and any others) come from events.json, written by the calendar script
-let region = "West Yorkshire";
-
-function setRegion(name) {
-  const r = REGIONS[name];
-  if (!r) return;
-  region = name;
-  MASJIDS = r.masjids;
-  EVENTS = r.events;
-  document.getElementById("regionBtn").textContent = name + " ▼";
-  document.getElementById("kick").textContent = name.toUpperCase();
-  const keys = Object.keys(MASJIDS);
-  const favIn = keys.filter(k => favourites.has(k));
-  selected.clear();
-  (favIn.length ? favIn : keys).forEach(k => selected.add(k));
-  dayFilter = null;
-  buildOpts();
-  render();
-}
-
-function buildRegionMenu() {
-  const menu = document.getElementById("regionMenu");
-  menu.innerHTML = "";
-  Object.keys(REGIONS).forEach(name => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.textContent = name;
-    b.onclick = () => { menu.hidden = true; setRegion(name); };
-    menu.appendChild(b);
-  });
-}
-
-fetch("events.json", { cache: "no-cache" })
-  .then(r => r.json())
-  .then(data => {
-    (data.events || []).forEach(e => {
-      const r = REGIONS[e.region] || (REGIONS[e.region] = { masjids: {}, events: [] });
-      r.masjids[e.key] = { name: e.masjid, color: e.color };
-      if (e.location) ADDR[e.key] = e.location;
-      r.events.push({ date: e.date, start: e.start, end: e.end, title: e.title, speaker: e.speaker,
-                      masjid: e.key, desc: e.desc, src: e.src });
-    });
-    buildRegionMenu();
-    if (REGIONS["West Yorkshire"]) setRegion("West Yorkshire");
-    else if (Object.keys(REGIONS)[0]) setRegion(Object.keys(REGIONS)[0]);
-  })
-  .catch(() => buildRegionMenu());
-
-document.getElementById("regionBtn").onclick = () => {
-  const menu = document.getElementById("regionMenu");
-  menu.hidden = !menu.hidden;
-};
-
-function addDays(iso, n) {
-  const d = new Date(iso + "T12:00:00Z");
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
-function fmt(iso, opts) {
-  return new Date(iso + "T12:00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", ...opts });
-}
-
-function todayIso() {
-  return new Date().toLocaleDateString("en-CA", { timeZone: "Europe/London" });
-}
-
-// Monday of the week containing the given date (weeks run Monday to Sunday)
-function mondayOf(iso) {
-  const dow = new Date(iso + "T12:00:00Z").getUTCDay();
-  return addDays(iso, -((dow + 6) % 7));
-}
-
-let weekStart = mondayOf(todayIso());
-let dayFilter = null; // a single day picked by tapping a day; null shows the whole week
-
-const optsEl = document.getElementById("opts");
-
-function buildOpts() {
-  optsEl.innerHTML = "";
-  Object.entries(MASJIDS).forEach(([key, m]) => {
-    const label = document.createElement("label");
-    const cb = document.createElement("input");
-    cb.type = "checkbox";
-    cb.checked = selected.has(key);
-    cb.addEventListener("change", () => {
-      cb.checked ? selected.add(key) : selected.delete(key);
-      render();
-    });
-    const star = document.createElement("button");
-    star.type = "button";
-    star.className = "star";
-    star.textContent = favourites.has(key) ? "★" : "☆";
-    star.title = "Make this your favourite and default";
-    star.setAttribute("aria-label", "Make " + m.name + " my favourite");
-    star.addEventListener("click", ev => {
-      ev.preventDefault();
-      ev.stopPropagation();
-      favourites.has(key) ? favourites.delete(key) : favourites.add(key);
-      writeStore(FAV_KEY, [...favourites]);
-      buildOpts();
-    });
-    label.append(cb, document.createTextNode(m.name), star);
-    optsEl.appendChild(label);
-  });
-}
-
-function syncBoxes() {
-  [...optsEl.querySelectorAll("input")].forEach((cb, i) => {
-    cb.checked = selected.has(Object.keys(MASJIDS)[i]);
-  });
-}
-
-function setSelection(keys) {
-  selected.clear();
-  keys.forEach(k => selected.add(k));
-  syncBoxes();
-  render();
-}
-
-buildOpts();
-
-document.getElementById("all").onclick = () => setSelection(Object.keys(MASJIDS));
-document.getElementById("none").onclick = () => setSelection([]);
-document.getElementById("favs").onclick = () => setSelection(Object.keys(MASJIDS).filter(k => favourites.has(k)));
-
-document.getElementById("mini").addEventListener("click", ev => {
-  const dayBtn = ev.target.closest("button[data-day]");
-  if (dayBtn) {
-    const iso = dayBtn.dataset.day;
-    dayFilter = dayFilter === iso ? null : iso;
-    render();
-    return;
-  }
-  const b = ev.target.closest("button[data-nav]");
-  if (!b) return;
-  dayFilter = null;
-  if (b.dataset.nav === "prev") weekStart = addDays(weekStart, -7);
-  else if (b.dataset.nav === "next") weekStart = addDays(weekStart, 7);
-  else weekStart = mondayOf(todayIso());
-  render();
-});
-
-function t12(hhmm) {
-  let [h, m] = hhmm.split(":").map(Number);
-  const ap = h >= 12 ? "pm" : "am";
-  h = h % 12 || 12;
-  return h + (m ? ":" + String(m).padStart(2, "0") : "") + ap;
-}
-
-function mapsUrl(addr) {
-  return "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(addr);
-}
-
-function esc(s) {
-  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
-
-function openDetail(e) {
-  const m = MASJIDS[e.masjid];
-  const addr = ADDR[e.masjid];
-  const dateText = fmt(e.date, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  let html = `<span class="tag" style="background:${m.color}">${esc(m.name)}</span>`;
-  html += `<h2>${esc(e.title)}</h2>`;
-  if (e.speaker) html += `<div class="sp">${esc(e.speaker)}</div>`;
-  html += `<div class="row2"><b>When</b><span>${esc(dateText)}<br>${t12(e.start)} – ${t12(e.end)}</span></div>`;
-  if (addr) {
-    html += `<div class="row2"><b>Where</b><span>${esc(addr)}<br><a href="${mapsUrl(addr)}" target="_blank" rel="noopener">Open in Google Maps</a></span></div>`;
-  } else {
-    html += `<div class="row2"><b>Where</b><span>Online (Zoom)</span></div>`;
-  }
-  html += `<div class="row2"><b>Alerts</b><span><button type="button" class="rem-btn" data-manage="1">Manage reminders for this event</button></span></div>`;
-  html += `<p>${esc(e.desc)}</p>`;
-  html += `<div class="src">Source: ${esc(e.src)}. Times may change, so check with the masjid before attending.</div>`;
-  document.getElementById("detail").innerHTML = html;
-  document.querySelector("#detail [data-manage]").onclick = () => openEventPanel(e);
-  document.getElementById("overlay").classList.add("open");
-}
-
-
-function closeDetail() {
-  document.getElementById("overlay").classList.remove("open");
-}
-
-document.getElementById("closeBtn").onclick = closeDetail;
-document.getElementById("overlay").addEventListener("click", ev => {
-  if (ev.target.id === "overlay") closeDetail();
-});
-document.addEventListener("keydown", ev => { if (ev.key === "Escape") closeDetail(); });
-
-// Small month grid: today ringed, the week in view shaded
-function renderMini() {
-  const today = todayIso();
-  const thu = addDays(weekStart, 3); // Thursday decides the month shown
-  const weekDays = [...Array(7)].map((_, i) => addDays(weekStart, i));
-
-  let html = `<div class="mini-head">${fmt(thu, { month: "long", year: "numeric" })}</div>`;
-  html += `<div class="mini-nav">` +
-    `<button type="button" data-nav="prev">&larr; Prev</button>` +
-    `<button type="button" data-nav="today">Today</button>` +
-    `<button type="button" data-nav="next">Next &rarr;</button></div>`;
-  html += `<div class="mini-grid">`;
-  ["M", "T", "W", "T", "F", "S", "S"].forEach(l => { html += `<div class="mini-dow">${l}</div>`; });
-  weekDays.forEach(iso => {
-    const cls = ["mini-day"];
-    if (iso === today) cls.push("today");
-    if (iso === dayFilter) cls.push("active");
-    html += `<button type="button" class="${cls.join(" ")}" data-day="${iso}">${Number(iso.slice(8))}</button>`;
-  });
-  html += `</div>`;
-  document.getElementById("mini").innerHTML = html;
-}
-
-let archiveOpen = false; // whether "earlier this week" is expanded
-
-function render() {
-  const today = todayIso();
-  const days = [...Array(7)].map((_, i) => addDays(weekStart, i));
-  const thisWeek = weekStart === mondayOf(today);
-  // On the current week, days before today sit in the archive so today's card comes first
-  const past = (thisWeek && !dayFilter) ? days.filter(d => d < today) : [];
-  const shownDays = dayFilter ? days.filter(d => d === dayFilter) : days.filter(d => !past.includes(d));
-  const end = days[6];
-  const countFor = day => EVENTS.filter(e => e.date === day && selected.has(e.masjid)).length;
-
-  renderMini();
-
-  const box = document.getElementById("days");
-  box.innerHTML = dayFilter
-    ? `<div class="filterbar">Showing ${fmt(dayFilter, { weekday: "long", day: "numeric", month: "short" })}<button type="button" id="clearDay">Show all days</button></div>`
-    : "";
-  const clearBtn = document.getElementById("clearDay");
-  if (clearBtn) clearBtn.onclick = () => { dayFilter = null; render(); };
-  let shown = 0;
-
-  const addCard = (day, target) => {
-    const items = EVENTS
-      .filter(e => e.date === day && selected.has(e.masjid))
-      .sort((a, b) => a.start.localeCompare(b.start));
-    if (!items.length) return;
-    shown += items.length;
-
-    const card = document.createElement("div");
-    card.className = "day" + (day === today ? " today-card" : "");
-    card.innerHTML =
-      `<div class="dh"><span class="dd">${fmt(day, { weekday: "long" })}</span>` +
-      `<span class="dw">${fmt(day, { day: "numeric", month: "short" })}</span>` +
-      (day === today ? `<span class="dtoday">Today</span>` : "") + `</div>`;
-
-    card.querySelector(".dh").onclick = () => { dayFilter = dayFilter === day ? null : day; render(); };
-
-    items.forEach(e => {
-      const m = MASJIDS[e.masjid];
-      const row = document.createElement("div");
-      row.className = "ev";
-      row.innerHTML =
-        `<div class="time">${t12(e.start)}–${t12(e.end)}</div>` +
-        `<div class="info"><span class="tag" style="background:${m.color}">${esc(m.name)}</span>` +
-        `<div class="title">${esc(e.title)}</div>` +
-        (e.speaker ? `<div class="speaker">${esc(e.speaker)}</div>` : "") +
-        `</div>`;
-      const bell = document.createElement("button");
-      bell.type = "button";
-      bell.className = "bell" + (eventIsFollowed(eventId(e)) ? " on" : "");
-      bell.textContent = "🔔";
-      bell.setAttribute("aria-label", "Remind me");
-      bell.dataset.id = eventId(e);
-      bell.addEventListener("click", ev => { ev.stopPropagation(); toggleEventBell(e); });
-      row.appendChild(bell);
-      row.addEventListener("click", () => openDetail(e));
-      card.appendChild(row);
-    });
-    target.appendChild(card);
-  };
-
-  // Archive: earlier days this week, collapsed by default
-  const pastCount = past.reduce((n, d) => n + countFor(d), 0);
-  if (pastCount) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "arch-btn";
-    btn.textContent = (archiveOpen ? "Hide" : "Show") + " earlier this week (" + pastCount + ")";
-    btn.onclick = () => { archiveOpen = !archiveOpen; render(); };
-    box.appendChild(btn);
-    if (archiveOpen) past.forEach(d => addCard(d, box));
-  }
-
-  shownDays.forEach(day => addCard(day, box));
-
-  if (shown === 0) {
-    const msg = selected.size === 0
-      ? (favourites.size ? "No masjids selected. Tick a masjid above to see its events." : "No favourites yet. Tap ☆ next to a masjid to add it.")
-      : "No events listed for this week.";
-    const em = document.createElement("div");
-    em.className = "empty";
-    em.innerHTML = msg;
-    box.appendChild(em);
-  }
-}
-
-render();
-</script>
-</body>
-</html>
