@@ -90,6 +90,14 @@ def main():
             })
 
     out.sort(key=lambda e: (e["date"], e["start"]))
+    try:
+        with open("events.json", encoding="utf-8") as f:
+            previous = json.load(f).get("events")
+    except (OSError, ValueError, AttributeError):
+        previous = None
+    if previous == out:
+        print("no event changes; events.json left as is")
+        return
     with open("events.json", "w", encoding="utf-8") as f:
         json.dump({"updated": datetime.datetime.now(LON).isoformat(timespec="minutes"), "events": out},
                   f, ensure_ascii=False, indent=0)
