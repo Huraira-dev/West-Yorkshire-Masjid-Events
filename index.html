@@ -739,6 +739,22 @@ function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+// Group, channel or website link for each masjid key (shown at the bottom of event details)
+const CHAT_LINKS = {
+  rahmah: { url: "https://chat.whatsapp.com/FCU2Zj5gKoJHgzADounrfV", label: "Join Al-Rahmah on WhatsApp" },
+  dewsbury: { url: "https://chat.whatsapp.com/HGtjfaZaSGg7nJIbhcTnXf", label: "Join IslamDewsbury on WhatsApp" },
+  jmah: { url: "https://chat.whatsapp.com/H1m2J8BEzMMItB85OY1TBX", label: "Join JMAH Halifax on WhatsApp" },
+  quraish: { url: "https://whatsapp.com/channel/0029VbDjHJA1iUxUYr0Qwt1i", label: "Follow Masjid Al Quraish on WhatsApp" },
+  ibrahim: { url: "https://chat.whatsapp.com/HsFjlhxcyu5C6tbXKYiM0e", label: "Join Masjid Ibrahim on WhatsApp" },
+  muhammadi: { url: "https://chat.whatsapp.com/IPjGcrvRGWsKqyJJvz9JfI", label: "Join Muhammadi Masjid on WhatsApp" },
+  ibc: { url: "https://t.me/islambradford", label: "Islam Bradford on Telegram" },
+  babul: { url: "https://buislam.org.uk", label: "Bab Ul Islam website" },
+  "Leicester/taqwa": { url: "https://chat.whatsapp.com/E6WiVSQ0v70HXAVvk7u2xj", label: "Join Islam Leicester Community on WhatsApp" },
+  "Leicester/quba": { url: "https://chat.whatsapp.com/E6WiVSQ0v70HXAVvk7u2xj", label: "Join Islam Leicester Community on WhatsApp" },
+  "Leicester/furqan": { url: "https://chat.whatsapp.com/LJvGCAS1JLW99qLurxmp3U", label: "Join Furqan on WhatsApp" },
+  "Leicester/taybah": { url: "https://whatsapp.com/channel/0029VbAnH7S3bbV2WzaHFI1k", label: "Follow Masjid Taybah on WhatsApp" }
+};
+
 function openDetail(e) {
   const m = MASJIDS[e.masjid];
   const addr = ADDR[e.masjid];
@@ -754,7 +770,9 @@ function openDetail(e) {
   }
   html += `<div class="row2"><b>Alerts</b><span><button type="button" class="rem-btn" data-manage="1" aria-label="Manage reminders for this event" style="font-size:20px;line-height:1">🔔</button></span></div>`;
   html += `<p>${esc(e.desc)}</p>`;
-    document.getElementById("detail").innerHTML = html;
+    const chat = CHAT_LINKS[e.masjid];
+  if (chat) html += `<div class="src"><a href="${chat.url}" target="_blank" rel="noopener">${esc(chat.label)}</a></div>`;
+  document.getElementById("detail").innerHTML = html;
   document.querySelector("#detail [data-manage]").onclick = () => openEventPanel(e);
   document.getElementById("overlay").classList.add("open");
 }
