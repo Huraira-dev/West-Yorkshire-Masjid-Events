@@ -31,7 +31,8 @@ def tag_safe(s):
 
 
 def event_id(e):
-    return tag_safe(f"{e['masjid']}_{e['date']}_{e['start']}")
+    # Must match eventId() in index.html, which uses the masjid key, not the display name
+    return tag_safe(f"{e.get('key') or e['masjid']}_{e['date']}_{e['start']}")
 
 
 def masjid_id(e):
@@ -64,6 +65,10 @@ def send(rest_key, e, heading, body, tags, send_at=None):
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             result = json.loads(r.read().decode())
+            if not result.get("id"):
+                # OneSignal returns no id when no subscriber matches; report it so the alert is retried
+                print("no recipients:", heading, e["title"], result.get("errors"), file=sys.stderr)
+                return False
             print("scheduled", heading, e["title"], "->", result.get("id"), "recipients:", result.get("recipients"))
             return True
     except urllib.error.HTTPError as err:
