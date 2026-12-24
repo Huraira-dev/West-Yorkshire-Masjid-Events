@@ -20,9 +20,28 @@ from zoneinfo import ZoneInfo
 APP_ID = "16316e3d-6740-44ed-a56a-5bf1369b3779"
 SITE_URL = "https://huraira-dev.github.io/West-Yorkshire-Masjid-Events/"
 LONDON = ZoneInfo("Europe/London")
-MORNING_HOURS = [8, 9, 10, 11, 12]        # must match MORNING_HOURS in index.html
-BEFORE_MINUTES = [5, 10, 15, 30, 45, 60]  # must match BEFORE_OPTIONS in index.html
+# Day-of times as HHMM: on the hour 8am-6pm, plus 8:30am. Must match DAY_TIMES in index.html
+DAY_TIMES = [h * 100 for h in range(8, 19)] + [830]
+# Minutes before the start. Must match BEFORE_OPTIONS in index.html
+BEFORE_MINUTES = [5, 10, 15, 30, 45, 60, 120, 180, 360, 720, 1440, 2880, 10080]
+MAX_AHEAD = dt.timedelta(days=30)   # OneSignal allows scheduling up to 30 days ahead
 SENT_FILE = "reminders_sent.json"
+
+
+def alert_name(hhmm):
+    # On-the-hour times keep the old "am<hour>" name so existing subscribers still match
+    hh, mm = divmod(hhmm, 100)
+    return f"am{hh}" if mm == 0 else f"am{hhmm}"
+
+
+def before_heading(m):
+    if m < 60:
+        return f"Starts in {m} minutes"
+    if m < 1440:
+        n = m // 60
+        return f"Starts in {n} hour" + ("" if n == 1 else "s")
+    n = m // 1440
+    return f"Starts in {n} day" + ("" if n == 1 else "s")
 
 
 def tag_safe(s):
@@ -95,33 +114,36 @@ def main():
 
     for e in events:
         start = dt.datetime.fromisoformat(f"{e['date']}T{e['start']}").replace(tzinfo=LONDON)
-        if start <= now or start > now + dt.timedelta(days=7):
+        if start <= now or start > now + dt.timedelta(days=31):
             continue
         eid = event_id(e)
         mid = masjid_id(e)
         title = f"{e['title']} at {e['start']}, {e['masjid']}"
 
-        # Morning alerts: the tag each person has picks the hour they chose
-        for h in MORNING_HOURS:
-            key = f"am{h}|{eid}"
-            when = dt.datetime.combine(start.date(), dt.time(h, 0), tzinfo=LONDON)
-            if key in sent or when <= now or when >= start:
+        # Day-of alerts at a fixed time
+        for hhmm in DAY_TIMES:
+            alert = alert_name(hhmm)
+            key = f"{alert}|{eid}"
+            hh, mm = divmod(hhmm, 100)
+            when = dt.datetime.combine(start.date(), dt.time(hh, mm), tzinfo=LONDON)
+            if key in sent or when <= now or when >= start or when > now + MAX_AHEAD:
                 continue
-            if h == 8 and f"am|{eid}" in sent:   # first version sent its morning alert at 8am
+            if hhmm == 800 and f"am|{eid}" in sent:   # first version sent its morning alert at 8am
                 continue
-            if send(rest_key, e, "Today", title, [f"ev_am{h}_{eid}", f"m_am{h}_{mid}"], when):
+            if send(rest_key, e, "Today", title, [f"ev_{alert}_{eid}", f"m_{alert}_{mid}"], when):
                 sent[key] = when.isoformat()
                 changed = True
 
         # Alerts before the start
         for m in BEFORE_MINUTES:
-            key = f"b{m}|{eid}"
+            alert = f"b{m}"
+            key = f"{alert}|{eid}"
             when = start - dt.timedelta(minutes=m)
-            if key in sent or when <= now:
+            if key in sent or when <= now or when > now + MAX_AHEAD:
                 continue
             if m == 60 and f"1h|{eid}" in sent:  # first version's 1-hour alert
                 continue
-            if send(rest_key, e, f"Starts in {m} minutes", title, [f"ev_b{m}_{eid}", f"m_b{m}_{mid}"], when):
+            if send(rest_key, e, before_heading(m), title, [f"ev_{alert}_{eid}", f"m_{alert}_{mid}"], when):
                 sent[key] = when.isoformat()
                 changed = True
 
