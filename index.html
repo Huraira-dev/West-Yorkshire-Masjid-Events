@@ -420,31 +420,31 @@ function renderEventPanel() {
   const e = currentEvent;
   if (!e) return;
   const id = eventId(e);
-  const on = eventFollowed(id);
+  const have = eventAlerts(id);
+  const defaults = defaultAlerts();
+  const rows = ALL_ALERTS.filter(a => defaults.includes(a) || have.has(a));
   const when = fmt(e.date, { weekday: "short", day: "numeric", month: "short" }) + ", " + t12(e.start);
   let html = `<h2>${esc(e.title)}</h2><div class="sp">${esc(when)}</div>`;
-  html += `<div class="set-row"><span>Reminders for this event</span><button type="button" class="set-btn${on ? " on" : ""}" data-ev="follow">${on ? "On" : "Off"}</button></div>`;
-  if (on) {
-    const have = eventAlerts(id);
-    const defaults = defaultAlerts();
-    const rows = ALL_ALERTS.filter(a => defaults.includes(a) || have.has(a));
-    html += `<div class="set-sec">Reminders</div>`;
-    if (!rows.length) html += `<div class="set-empty">No reminders for this event.</div>`;
-    for (const a of rows) {
-      const isOn = have.has(a);
-      html += `<div class="set-row"><span>${esc(alertLabel(a))}${defaults.includes(a) ? "" : "<small> (added)</small>"}</span><button type="button" class="set-btn${isOn ? " on" : ""}" data-ev="alert" data-a="${a}">${isOn ? "On" : "Off"}</button></div>`;
-    }
-    const quick = ["am830", "b45", "b60", "b1440"].filter(a => !rows.includes(a));
-    if (quick.length) {
-      html += `<div class="set-sec">Quick add</div><div class="set-row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px">` +
-        quick.map(a => `<button type="button" class="set-btn" data-ev="quick" data-a="${a}">${esc(alertLabel(a))}</button>`).join("") + `</div>`;
-    }
-    const options = ALL_ALERTS.filter(a => !rows.includes(a));
-    if (options.length) {
-      html += `<div class="set-sec">Add another</div><div class="set-row"><span><select id="evAdd">${options.map(a => `<option value="${a}">${esc(alertLabel(a))}</option>`).join("")}</select></span><button type="button" class="set-btn on" data-ev="add">Add</button></div>`;
-    }
+  html += `<div class="set-sec">Reminders</div>`;
+  if (!rows.length) html += `<div class="set-empty">No reminders. Add one below.</div>`;
+  for (const a of rows) {
+    const isOn = have.has(a);
+    html += `<div class="set-row"><span>${esc(alertLabel(a))}</span><button type="button" class="set-btn${isOn ? " on" : ""}" data-ev="alert" data-a="${a}">${isOn ? "On" : "Off"}</button></div>`;
+  }
+  const options = ALL_ALERTS.filter(a => !rows.includes(a));
+  if (options.length) {
+    const quick = ["am830", "b45", "b60", "b1440"].filter(a => options.includes(a));
+    html += `<div class="set-row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;border-bottom:none">` +
+      quick.map(a => `<button type="button" class="set-btn" data-ev="quick" data-a="${a}">${esc(alertLabel(a))}</button>`).join("") + `</div>`;
+    html += `<div class="set-row"><span><select id="evAdd">${options.map(a => `<option value="${a}">${esc(alertLabel(a))}</option>`).join("")}</select></span><button type="button" class="set-btn on" data-ev="add">Add</button></div>`;
   }
   document.getElementById("evBody").innerHTML = html;
+}
+// Turning a reminder on follows the event; turning the last one off unfollows it
+async function changeEventAlert(OneSignal, id, a, on) {
+  if (on && !eventFollowed(id)) await setEventFollow(OneSignal, id, true);
+  await setEventAlertOn(OneSignal, id, a, on);
+  if (!eventAlerts(id).size) await setEventFollow(OneSignal, id, false);
 }
 document.getElementById("evBody").addEventListener("click", ev => {
   const b = ev.target.closest("button[data-ev]");
@@ -453,18 +453,16 @@ document.getElementById("evBody").addEventListener("click", ev => {
   window.OneSignalDeferred = window.OneSignalDeferred || [];
   OneSignalDeferred.push(async function (OneSignal) {
     try {
-      if (kind === "follow") {
-        if (!eventFollowed(id) && !OneSignal.User.PushSubscription.optedIn) {
-          await OneSignal.Notifications.requestPermission();
-          if (!OneSignal.User.PushSubscription.optedIn) { refreshNotifyStatus(); return; }
-        }
-        await setEventFollow(OneSignal, id, !eventFollowed(id));
-      } else if (kind === "alert") {
-        await setEventAlertOn(OneSignal, id, b.dataset.a, !eventAlerts(id).has(b.dataset.a));
+      if (!OneSignal.User.PushSubscription.optedIn) {
+        await OneSignal.Notifications.requestPermission();
+        if (!OneSignal.User.PushSubscription.optedIn) { refreshNotifyStatus(); return; }
+      }
+      if (kind === "alert") {
+        await changeEventAlert(OneSignal, id, b.dataset.a, !eventAlerts(id).has(b.dataset.a));
       } else if (kind === "quick") {
-        await setEventAlertOn(OneSignal, id, b.dataset.a, true);
+        await changeEventAlert(OneSignal, id, b.dataset.a, true);
       } else if (kind === "add") {
-        await setEventAlertOn(OneSignal, id, document.getElementById("evAdd").value, true);
+        await changeEventAlert(OneSignal, id, document.getElementById("evAdd").value, true);
       }
     } catch (err) {}
     paintBells();
