@@ -187,7 +187,7 @@ const FEEDBACK_EMAIL = "";
 const DAY_TIMES = [800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 830];
 const BEFORE_OPTIONS = [5, 10, 15, 30, 45, 60, 120, 180, 360, 720, 1440, 2880, 10080];
 const DEFAULT_DAY = "830";
-const DEFAULT_BEFORE = "45";
+const DEFAULT_BEFORE = "60";
 // Alert names: am<hour> on the hour, am<HHMM> for half-hours, b<minutes> before the start
 function alertName(hhmm) {
   const hh = Math.floor(hhmm / 100), mm = hhmm % 100;
@@ -294,7 +294,7 @@ async function migrateLegacy(OneSignal) {
     const dayValue = reminderTags.pref_am === "0" ? "-" : String((hour >= 8 && hour <= 12 ? hour : 10) * 100);
     await setTagValue(OneSignal, "def_day", dayValue);
     const before = reminderTags.before;
-    await setTagValue(OneSignal, "def_before", before === undefined ? "60" : before === "-" ? "-" : before.split(",")[0]);
+    await setTagValue(OneSignal, "def_before", before === undefined ? "60" : before === "-" ? "-" : (before.split(",").includes("60") ? "60" : before.split(",")[0]));
   }
   const legacyIds = new Set();
   for (const k of Object.keys(reminderTags)) {
