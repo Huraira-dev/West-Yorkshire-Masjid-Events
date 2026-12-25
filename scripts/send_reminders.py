@@ -20,8 +20,8 @@ from zoneinfo import ZoneInfo
 APP_ID = "16316e3d-6740-44ed-a56a-5bf1369b3779"
 SITE_URL = "https://huraira-dev.github.io/West-Yorkshire-Masjid-Events/"
 LONDON = ZoneInfo("Europe/London")
-# Day-of times as HHMM: on the hour 8am-6pm, plus 8:30am. Must match DAY_TIMES in index.html
-DAY_TIMES = [h * 100 for h in range(8, 19)] + [830]
+# Day-of times as HHMM: on the hour 8am-6pm, plus 8:30am and 9:30am. Must match DAY_TIMES in index.html
+DAY_TIMES = sorted([h * 100 for h in range(8, 19)] + [830, 930])
 # Minutes before the start. Must match BEFORE_OPTIONS in index.html
 BEFORE_MINUTES = [5, 10, 15, 30, 45, 60, 120, 180, 360, 720, 1440, 2880, 10080]
 MAX_AHEAD = dt.timedelta(days=30)   # OneSignal allows scheduling up to 30 days ahead

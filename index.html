@@ -184,9 +184,9 @@ let emailMsg = "";
 let installOpen = false;
 const FEEDBACK_EMAIL = "";
 // Times must match send_reminders.py. Day-of times are HHMM; before-times are minutes.
-const DAY_TIMES = [800, 900, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800, 830];
+const DAY_TIMES = [800, 830, 900, 930, 1000, 1100, 1200, 1300, 1400, 1500, 1600, 1700, 1800];
 const BEFORE_OPTIONS = [5, 10, 15, 30, 45, 60, 120, 180, 360, 720, 1440, 2880, 10080];
-const DEFAULT_DAY = "830";
+const DEFAULT_DAY = "930";
 const DEFAULT_BEFORE = "60";
 // Alert names: am<hour> on the hour, am<HHMM> for half-hours, b<minutes> before the start
 function alertName(hhmm) {
@@ -283,6 +283,12 @@ async function setDefault(OneSignal, key, value) {
 }
 // Converts tags from earlier versions to the current format, once
 async function migrateLegacy(OneSignal) {
+  // One-time reset of the Settings defaults to 9:30am on the day and 1 hour before
+  if (reminderTags.defaults_v2 === undefined) {
+    await setDefault(OneSignal, "def_day", DEFAULT_DAY);
+    await setDefault(OneSignal, "def_before", DEFAULT_BEFORE);
+    await setTagValue(OneSignal, "defaults_v2", "1");
+  }
   for (const tag of Object.keys(reminderTags)) {
     const old = tag.match(/^(ev|m)_(am|1h)_(.+)$/);
     if (!old) continue;
@@ -433,7 +439,7 @@ function renderEventPanel() {
   }
   const options = ALL_ALERTS.filter(a => !rows.includes(a));
   if (options.length) {
-    const quick = ["am830", "b45", "b60", "b1440"].filter(a => options.includes(a));
+    const quick = ["am930", "b45", "b60", "b1440"].filter(a => options.includes(a));
     html += `<div class="set-row" style="flex-wrap:wrap;justify-content:flex-start;gap:6px;border-bottom:none">` +
       quick.map(a => `<button type="button" class="set-btn" data-ev="quick" data-a="${a}">${esc(alertLabel(a))}</button>`).join("") + `</div>`;
     html += `<div class="set-row"><span><select id="evAdd">${options.map(a => `<option value="${a}">${esc(alertLabel(a))}</option>`).join("")}</select></span><button type="button" class="set-btn on" data-ev="add">Add</button></div>`;
