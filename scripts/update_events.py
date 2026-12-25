@@ -23,6 +23,7 @@ WY_MAP = {
     "Muhammadi": ("muhammadi", "Muhammadi (Bradford)", "#9d174d"),
     "Online": ("online", "Online", "#0e7490"),
     "GLM": ("glm", "GLM conference", "#0f5132"),
+    "GLM Arabic": ("glm_ar", "GLM arabic only", "#7a4b0f"),
 }
 # Titles containing these words are left off the page
 EXCLUDE = ["conference", "fajr", "winter challenge", "samā", "sama'", "intensive", "dawrah", "journey to the hereafter"]
@@ -58,12 +59,15 @@ def main():
             topic, rest = (summary.split("🕌", 1) + [""])[:2]
             masjid = re.split(r"⏰|📍|👤", rest)[0].strip()
             speaker = rest.split("👤", 1)[1].strip() if "👤" in rest else ""
+            # Arabic-only GLM sessions have Arabic titles, so they get their own tick box
+            if masjid == "GLM" and re.search(r"[\u0600-\u06FF]", topic):
+                masjid = "GLM Arabic"
 
             if region == "West Yorkshire":
                 if masjid not in WY_MAP:
                     continue
                 # Conference events drop off the page once the last session has ended
-                if WY_MAP[masjid][0] == "glm" and e_l < datetime.datetime.now(LON):
+                if WY_MAP[masjid][0].startswith("glm") and e_l < datetime.datetime.now(LON):
                     continue
                 key, name, color = WY_MAP[masjid]
             else:
