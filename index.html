@@ -43,6 +43,7 @@ h1{text-align:center;font-family:Georgia,'Times New Roman',serif;font-style:ital
 .ev{display:flex;gap:10px;padding:8px 12px;border-top:1px solid #efe6cc;cursor:pointer;position:relative}
 .bell{position:absolute;top:6px;right:6px;background:none;border:none;font-size:13px;opacity:.3;cursor:pointer;padding:2px 4px;line-height:1}
 .bell.on{opacity:1}
+.share{position:absolute;top:6px;right:30px;background:none;border:none;font-size:13px;opacity:.3;cursor:pointer;padding:2px 4px;line-height:1;color:inherit}
 .rem-pop{position:fixed;left:50%;bottom:20px;transform:translate(-50%,20px);background:#0b3b35;color:#fbf7ec;border-radius:10px;padding:8px 12px;font-size:13px;display:flex;gap:10px;align-items:center;opacity:0;pointer-events:none;transition:all .2s;z-index:20;max-width:92vw}
 .rem-pop.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
 .pop-btn{background:#e2bd62;border:none;color:#0b3b35;border-radius:6px;padding:4px 10px;font-weight:700;font-size:12px;cursor:pointer;font-family:inherit}
@@ -634,6 +635,7 @@ fetch("events.json", { cache: "no-cache" })
     buildRegionMenu();
     if (REGIONS["West Yorkshire"]) setRegion("West Yorkshire");
     else if (Object.keys(REGIONS)[0]) setRegion(Object.keys(REGIONS)[0]);
+    openFromLink();
   })
   .catch(() => buildRegionMenu());
 
@@ -776,18 +778,54 @@ function openDetail(e) {
   } else {
     html += `<div class="row2"><b>Where</b><span>Online (Zoom)</span></div>`;
   }
-  html += `<div class="row2"><b>Alerts</b><span><button type="button" class="rem-btn" data-manage="1" aria-label="Manage reminders for this event" style="font-size:20px;line-height:1">🔔</button></span></div>`;
+  html += `<div class="row2"><b>Alerts</b><span><button type="button" class="rem-btn" data-manage="1" aria-label="Manage reminders for this event" style="font-size:20px;line-height:1">🔔</button> <button type="button" class="rem-btn" data-share="1" aria-label="Share this event" style="font-size:18px;line-height:1">↗</button></span></div>`;
   html += `<p>${esc(e.desc)}</p>`;
     const chat = CHAT_LINKS[e.masjid];
   if (chat) html += `<div class="src" style="text-align:center"><a href="${chat.url}" target="_blank" rel="noopener" aria-label="${esc(chat.label)}" title="${esc(chat.label)}" style="font-size:26px;text-decoration:none">${chat.icon}</a></div>`;
   document.getElementById("detail").innerHTML = html;
   document.querySelector("#detail [data-manage]").onclick = () => openEventPanel(e);
+  document.querySelector("#detail [data-share]").onclick = () => shareEvent(e);
   document.getElementById("overlay").classList.add("open");
 }
 
 
 function closeDetail() {
   document.getElementById("overlay").classList.remove("open");
+  if (location.hash.startsWith("#event=")) history.replaceState(null, "", location.pathname + location.search);
+}
+
+// Share links: <site>#event=<event id>. Opening one shows that event; closing it returns to the main list.
+function eventUrl(e) { return location.origin + location.pathname + "#event=" + eventId(e); }
+async function shareEvent(e) {
+  const m = MASJIDS[e.masjid];
+  const addr = ADDR[e.masjid];
+  const when = fmt(e.date, { weekday: "long", day: "numeric", month: "long" }) + ", " + t12(e.start) + " – " + t12(e.end);
+  const text = e.title + "\n" + when + "\n" + m.name + (addr ? "\n" + addr : "");
+  const url = eventUrl(e);
+  try {
+    if (navigator.share) { await navigator.share({ title: e.title, text: text, url: url }); return; }
+    await navigator.clipboard.writeText(text + "\n" + url);
+    showPop("<span>Link copied</span>");
+  } catch (err) {
+    // Share sheet closed without sharing, or clipboard blocked: nothing to do
+  }
+}
+function openFromLink() {
+  const m = location.hash.match(/^#event=(.+)$/);
+  if (!m) return;
+  const id = decodeURIComponent(m[1]);
+  for (const name of Object.keys(REGIONS)) {
+    const ev = REGIONS[name].events.find(x => eventId(x) === id);
+    if (!ev) continue;
+    if (region !== name) setRegion(name);
+    selected.add(ev.masjid);
+    syncBoxes();
+    weekStart = mondayOf(ev.date);
+    dayFilter = null;
+    render();
+    openDetail(ev);
+    return;
+  }
 }
 
 document.getElementById("closeBtn").onclick = closeDetail;
@@ -875,6 +913,13 @@ function render() {
       bell.dataset.id = eventId(e);
       bell.addEventListener("click", ev => { ev.stopPropagation(); toggleEventBell(e); });
       row.appendChild(bell);
+      const share = document.createElement("button");
+      share.type = "button";
+      share.className = "share";
+      share.textContent = "↗";
+      share.setAttribute("aria-label", "Share this event");
+      share.addEventListener("click", ev => { ev.stopPropagation(); shareEvent(e); });
+      row.appendChild(share);
       row.addEventListener("click", () => openDetail(e));
       card.appendChild(row);
     });
