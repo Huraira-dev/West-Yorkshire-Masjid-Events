@@ -340,6 +340,8 @@ function refreshNotifyStatus() {
     btn.textContent = "Turn on notifications";
     btn.style.display = on ? "none" : "";
     paintBells();
+    // Ask for permission automatically when not yet allowed (OneSignal's own prompt; tapping it triggers the browser request)
+    if (!on) { try { await OneSignal.Slidedown.promptPush(); } catch (e) {} }
   });
 }
 
