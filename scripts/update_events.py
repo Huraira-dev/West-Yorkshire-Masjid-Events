@@ -79,7 +79,10 @@ def main():
                 color = colors[key]
 
             desc = str(comp.get("DESCRIPTION", ""))
-            body = re.sub(r"Source:[^\n]*\n?", "", desc)
+            pdf_m = re.search(r"📄\s*PDF:\s*(https?://\S+)", desc)
+            pdf = pdf_m.group(1) if pdf_m else ""
+            body = re.sub(r"📄[^\n]*\n?", "", desc)
+            body = re.sub(r"Source:[^\n]*\n?", "", body)
             body = re.sub(r"https?://\S+", "", body)
             body = re.sub(r"\s+", " ", body).strip()[:400]
 
@@ -92,7 +95,7 @@ def main():
                 "key": key, "region": region, "masjid": name, "color": color,
                 "date": date, "start": s_l.strftime("%H:%M"), "end": e_l.strftime("%H:%M"),
                 "title": topic.strip(), "speaker": speaker,
-                "location": str(comp.get("LOCATION", "") or ""), "desc": body,
+                "location": str(comp.get("LOCATION", "") or ""), "desc": body, "pdf": pdf,
             })
 
     out.sort(key=lambda e: (e["date"], e["start"]))

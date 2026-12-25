@@ -630,7 +630,7 @@ fetch("events.json", { cache: "no-cache" })
       r.masjids[e.key] = { name: e.masjid, color: e.color };
       if (e.location) ADDR[e.key] = e.location;
       r.events.push({ date: e.date, start: e.start, end: e.end, title: e.title, speaker: e.speaker,
-                      masjid: e.key, desc: e.desc });
+                      masjid: e.key, desc: e.desc, pdf: e.pdf });
     });
     buildRegionMenu();
     if (REGIONS["West Yorkshire"]) setRegion("West Yorkshire");
@@ -782,6 +782,7 @@ function openDetail(e) {
   }
   html += `<div class="row2"><b>Alerts</b><span><button type="button" class="rem-btn" data-manage="1" aria-label="Manage reminders for this event" style="font-size:20px;line-height:1">🔔</button> <button type="button" class="rem-btn" data-share="1" aria-label="Share this event" style="font-size:18px;line-height:1">↗</button></span></div>`;
   html += `<p>${esc(e.desc)}</p>`;
+  if (e.pdf) html += `<p><a href="${esc(e.pdf)}" target="_blank" rel="noopener">📄 Download PDF</a></p>`;
     const chat = CHAT_LINKS[e.masjid];
   if (chat) html += `<div class="src" style="text-align:center"><a href="${chat.url}" target="_blank" rel="noopener" aria-label="${esc(chat.label)}" title="${esc(chat.label)}" style="font-size:26px;text-decoration:none">${chat.icon}</a></div>`;
   document.getElementById("detail").innerHTML = html;
