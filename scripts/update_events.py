@@ -22,6 +22,7 @@ WY_MAP = {
     "BD5": ("bd5", "BD5 Masjid (Bradford)", "#4a5568"),
     "Muhammadi": ("muhammadi", "Muhammadi (Bradford)", "#9d174d"),
     "Online": ("online", "Online", "#0e7490"),
+    "GLM": ("glm", "GLM conference", "#0f5132"),
 }
 # Titles containing these words are left off the page
 EXCLUDE = ["conference", "fajr", "winter challenge", "samā", "sama'", "intensive", "dawrah", "journey to the hereafter"]
@@ -61,6 +62,9 @@ def main():
             if region == "West Yorkshire":
                 if masjid not in WY_MAP:
                     continue
+                # Conference events drop off the page once the last session has ended
+                if WY_MAP[masjid][0] == "glm" and e_l < datetime.datetime.now(LON):
+                    continue
                 key, name, color = WY_MAP[masjid]
             else:
                 slug = re.sub(r"[^a-z0-9]+", "-", masjid.lower()).strip("-")
@@ -71,8 +75,6 @@ def main():
                 color = colors[key]
 
             desc = str(comp.get("DESCRIPTION", ""))
-            src_m = re.search(r"Source:\s*(.+?)(?:\s[–-]\s|\n|$)", desc)
-            src = src_m.group(1).strip() if src_m else "Masjid calendar"
             body = re.sub(r"Source:[^\n]*\n?", "", desc)
             body = re.sub(r"https?://\S+", "", body)
             body = re.sub(r"\s+", " ", body).strip()[:400]
@@ -86,7 +88,7 @@ def main():
                 "key": key, "region": region, "masjid": name, "color": color,
                 "date": date, "start": s_l.strftime("%H:%M"), "end": e_l.strftime("%H:%M"),
                 "title": topic.strip(), "speaker": speaker,
-                "location": str(comp.get("LOCATION", "") or ""), "desc": body, "src": src,
+                "location": str(comp.get("LOCATION", "") or ""), "desc": body,
             })
 
     out.sort(key=lambda e: (e["date"], e["start"]))
