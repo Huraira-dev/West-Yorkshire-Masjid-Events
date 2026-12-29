@@ -1,5 +1,5 @@
 {
-"updated": "2026-12-29T07:55+00:00",
+"updated": "2026-12-29T16:17+00:00",
 "events": [
 {
 "key": "bd5",
@@ -905,10 +905,10 @@
 "date": "2027-01-01",
 "start": "19:15",
 "end": "20:00",
-"title": "Worshipping Allah Alone",
-"speaker": "Hussain Sattar",
-"location": "Islam Dewsbury, Stoney Bank Street, Scout Hill, Dewsbury WF13 3RJ",
-"desc": "Monthly Lecture Series: January, \"Worshipping Allah Alone\", delivered by Ustaadh Hussain Sattar (Imam & Khateeb, Masjid Ar-Rahmah, Leeds). Lecture after Isha. Time approx. All brothers and sisters welcome. 📍 🌐",
+"title": "Worship Allah Alone",
+"speaker": "",
+"location": "IslamDewsbury, Stoney Bank St, Scout Hill, Dewsbury WF13 3RJ",
+"desc": "10 Ways to Gain Peace of the Heart – Session 1 of 10: Worship Allah Alone. Starts after Isha. 📍 🌐 \"Lecture dates subject to change without notice\" (poster)",
 "pdf": ""
 },
 {
@@ -919,10 +919,10 @@
 "date": "2027-01-01",
 "start": "19:15",
 "end": "20:00",
-"title": "Worship Allah Alone",
-"speaker": "",
-"location": "IslamDewsbury, Stoney Bank St, Scout Hill, Dewsbury WF13 3RJ",
-"desc": "10 Ways to Gain Peace of the Heart – Session 1 of 10: Worship Allah Alone. Starts after Isha. 📍 🌐 \"Lecture dates subject to change without notice\" (poster)",
+"title": "Worshipping Allah Alone",
+"speaker": "Hussain Sattar",
+"location": "Islam Dewsbury, Stoney Bank Street, Scout Hill, Dewsbury WF13 3RJ",
+"desc": "Monthly Lecture Series: January, \"Worshipping Allah Alone\", delivered by Ustaadh Hussain Sattar (Imam & Khateeb, Masjid Ar-Rahmah, Leeds). Lecture after Isha. Time approx. All brothers and sisters welcome. 📍 🌐",
 "pdf": ""
 },
 {
@@ -1276,20 +1276,6 @@
 "pdf": ""
 },
 {
-"key": "Leicester/furqan",
-"region": "Leicester",
-"masjid": "Furqan",
-"color": "#8a4b12",
-"date": "2027-01-08",
-"start": "19:00",
-"end": "19:45",
-"title": "Interpretation of Islam",
-"speaker": "Abd Al-Haqq At-Turkmani",
-"location": "Al Furqan Centre, 1 Kamloops Cres, Leicester LE1 2HX",
-"desc": "Weekly lessons: The Interpretation of Islam (in Arabic, translated into English) with Sheikh Abd Al-Haqq At-Turkmani. Time approx (every Friday after Isha; Furqan timetable not seen). 📍 🌐 Contact: +44 7542 606781",
-"pdf": ""
-},
-{
 "key": "Leicester/quba",
 "region": "Leicester",
 "masjid": "Quba",
@@ -1301,6 +1287,20 @@
 "speaker": "I. Omer",
 "location": "Masjid Quba Leicester, 19 Brunswick Street, Leicester LE1 2LP",
 "desc": "Stories of the Salaf, Series 1 The Ten Promised Jannah. Abū ʿUbaydah ibn al-Jarrāḥ, with Ustadh Ismail Omer. 📍 🌐",
+"pdf": ""
+},
+{
+"key": "Leicester/furqan",
+"region": "Leicester",
+"masjid": "Furqan",
+"color": "#8a4b12",
+"date": "2027-01-08",
+"start": "19:00",
+"end": "19:45",
+"title": "Interpretation of Islam",
+"speaker": "Abd Al-Haqq At-Turkmani",
+"location": "Al Furqan Centre, 1 Kamloops Cres, Leicester LE1 2HX",
+"desc": "Weekly lessons: The Interpretation of Islam (in Arabic, translated into English) with Sheikh Abd Al-Haqq At-Turkmani. Time approx (every Friday after Isha; Furqan timetable not seen). 📍 🌐 Contact: +44 7542 606781",
 "pdf": ""
 },
 {
@@ -1668,20 +1668,6 @@
 "pdf": ""
 },
 {
-"key": "muhammadi",
-"region": "West Yorkshire",
-"masjid": "Muhammadi (Bradford)",
-"color": "#9d174d",
-"date": "2027-01-15",
-"start": "19:00",
-"end": "19:45",
-"title": "Preparing for Ramadan",
-"speaker": "Yusuf Al-Shamiry",
-"location": "Muhammadi Masjid, Lumb Ln, Bradford BD8 7RZ",
-"desc": "Lecture by Ustaadh Yusuf Al-Shamiry. 📍 🌐",
-"pdf": ""
-},
-{
 "key": "rahmah",
 "region": "West Yorkshire",
 "masjid": "Al-Rahmah (Leeds)",
@@ -1693,6 +1679,20 @@
 "speaker": "U. Muqaddam",
 "location": "Al-Rahmah Faith Centre, 6 Sheepscar Way, Leeds LS7 3JB",
 "desc": "Friday Night Series: Seal of the Prophets, Episode 34: Legislation of Hijab, by Umar Muqaddam. Weekly, with a different part of the seerah each week. 📍 Poster: \"Friday Night Series – Seal of the Prophets\" – 7pm, after Isha.",
+"pdf": ""
+},
+{
+"key": "muhammadi",
+"region": "West Yorkshire",
+"masjid": "Muhammadi (Bradford)",
+"color": "#9d174d",
+"date": "2027-01-15",
+"start": "19:00",
+"end": "19:45",
+"title": "Preparing for Ramadan",
+"speaker": "Yusuf Al-Shamiry",
+"location": "Muhammadi Masjid, Lumb Ln, Bradford BD8 7RZ",
+"desc": "Lecture by Ustaadh Yusuf Al-Shamiry. 📍 🌐",
 "pdf": ""
 },
 {
