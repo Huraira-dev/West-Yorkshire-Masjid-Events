@@ -165,8 +165,8 @@ function writeStore(key, value) {
 }
 
 // Favourites are starred masjids; the page opens showing them (or all masjids if none are starred)
-const favourites = new Set((Array.isArray(readStore(FAV_KEY)) ? readStore(FAV_KEY) : []).filter(k => MASJIDS[k]));
-const selected = new Set(favourites.size ? [...favourites] : DEFAULT_MASJIDS);
+const favourites = new Set(Array.isArray(readStore(FAV_KEY)) ? readStore(FAV_KEY) : []);
+const selected = new Set();
 
 // Status line: amber = pending (install or permission), green = reminders on
 function setNotifyStatus(msg, kind) {
@@ -591,7 +591,8 @@ document.getElementById("setOverlay").addEventListener("click", ev => {
 });
 
 // Regions: West Yorkshire is built in; Leicester (and any others) come from events.json, written by the calendar script
-let region = "West Yorkshire";
+const REGION_FAV_KEY = "wy-region-fav-v1";
+let region = readStore(REGION_FAV_KEY) || "West Yorkshire";
 
 function setRegion(name) {
   const r = REGIONS[name];
@@ -613,10 +614,21 @@ function setRegion(name) {
 function buildRegionMenu() {
   const menu = document.getElementById("regionMenu");
   menu.innerHTML = "";
+  const favRegion = readStore(REGION_FAV_KEY);
   Object.keys(REGIONS).forEach(name => {
     const b = document.createElement("button");
     b.type = "button";
-    b.textContent = name;
+    b.textContent = name + " ";
+    const star = document.createElement("span");
+    star.textContent = favRegion === name ? "★" : "☆";
+    star.title = "Make this your favourite region";
+    star.style.marginLeft = "6px";
+    star.onclick = ev => {
+      ev.stopPropagation();
+      writeStore(REGION_FAV_KEY, favRegion === name ? null : name);
+      buildRegionMenu();
+    };
+    b.appendChild(star);
     b.onclick = () => { menu.hidden = true; setRegion(name); };
     menu.appendChild(b);
   });
@@ -633,7 +645,9 @@ fetch("events.json", { cache: "no-cache" })
                       masjid: e.key, desc: e.desc, pdf: e.pdf });
     });
     buildRegionMenu();
-    if (REGIONS["West Yorkshire"]) setRegion("West Yorkshire");
+    const favRegion = readStore(REGION_FAV_KEY);
+    if (favRegion && REGIONS[favRegion]) setRegion(favRegion);
+    else if (REGIONS["West Yorkshire"]) setRegion("West Yorkshire");
     else if (Object.keys(REGIONS)[0]) setRegion(Object.keys(REGIONS)[0]);
     openFromLink();
   })
